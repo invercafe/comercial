@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { notifyInternalTeam } from "@/lib/notifications";
 
 const createContractSchema = z.object({
   contractNumber: z.string().min(1),
@@ -96,9 +97,15 @@ export async function POST(req: Request) {
       pdfUrl: data.pdfUrl,
       notes: data.notes,
       status: "REGISTRADO",
+      approvalStatus: "PENDIENTE",
       createdById: session.user.id,
     },
   });
+
+  await notifyInternalTeam(
+    `Nuevo contrato pendiente de aprobación: ${contract.contractNumber}`,
+    `Se registró el contrato ${contract.contractNumber} (${data.product}, ${data.quantity} ${data.unit}) y está pendiente de aprobación.`
+  );
 
   return NextResponse.json(contract, { status: 201 });
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { auth } from "@/lib/auth";
+import { canApprove } from "@/lib/permissions";
 import { LogoutButton } from "@/components/logout-button";
 
 export default async function DashboardLayout({
@@ -9,6 +10,7 @@ export default async function DashboardLayout({
 }) {
   const session = await auth();
   const role = session?.user?.role;
+  const userCanApprove = canApprove(role);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -24,6 +26,14 @@ export default async function DashboardLayout({
               </Link>
               <Link href="/contratos" className="hover:text-neutral-900">
                 Contratos
+              </Link>
+              {userCanApprove && (
+                <Link href="/aprobaciones" className="hover:text-neutral-900">
+                  Aprobaciones
+                </Link>
+              )}
+              <Link href="/correos" className="hover:text-neutral-900">
+                Correos
               </Link>
               {role === "ADMIN" && (
                 <Link href="/usuarios" className="hover:text-neutral-900">

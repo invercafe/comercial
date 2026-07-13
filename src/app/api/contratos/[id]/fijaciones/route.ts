@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { notifyInternalTeam } from "@/lib/notifications";
 
 const createFixationSchema = z.object({
   fixedQuantity: z.coerce.number().positive(),
@@ -28,14 +29,23 @@ export async function POST(
 
   const contract = await prisma.contract.findUnique({
     where: { id },
-    include: { fixations: true },
+    include: { client: true, fixations: true },
   });
   if (!contract) {
     return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });
   }
 
-  const alreadyFixed = contract.fixations.reduce((sum, f) => sum + f.fixedQuantity, 0);
-  const remaining = contract.quantity - alreadyFixed;
+  if (contract.approvalStatus !== "APROBADO") {
+    return NextResponse.json(
+      { error: "El contrato debe estar aprobado antes de registrar fijaciones" },
+      { status: 400 }
+    );
+  }
+
+  const committed = contract.fixations
+    .filter((f) => f.approvalStatus !== "RECHAZADO")
+    .reduce((sum, f) => sum + f.fixedQuantity, 0);
+  const remaining = contract.quantity - committed;
 
   if (parsed.data.fixedQuantity > remaining + 1e-6) {
     return NextResponse.json(
@@ -51,22 +61,15 @@ export async function POST(
       fixedPrice: parsed.data.fixedPrice,
       fixedDate: new Date(parsed.data.fixedDate),
       notes: parsed.data.notes,
+      approvalStatus: "PENDIENTE",
       createdById: session.user.id,
     },
   });
 
-  const newTotalFixed = alreadyFixed + parsed.data.fixedQuantity;
-  const newStatus =
-    newTotalFixed >= contract.quantity - 1e-6
-      ? "FIJADO"
-      : newTotalFixed > 0
-        ? "FIJADO_PARCIAL"
-        : "PENDIENTE_FIJACION";
-
-  await prisma.contract.update({
-    where: { id },
-    data: { status: newStatus },
-  });
+  await notifyInternalTeam(
+    `Nueva fijación pendiente de aprobación: ${contract.contractNumber}`,
+    `Se registró una fijación de ${parsed.data.fixedQuantity} ${contract.unit} a ${parsed.data.fixedPrice} ${contract.currency} sobre el contrato ${contract.contractNumber} y está pendiente de aprobación.`
+  );
 
   return NextResponse.json(fixation, { status: 201 });
 }

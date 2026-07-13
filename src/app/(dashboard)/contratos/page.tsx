@@ -14,6 +14,12 @@ const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
   CANCELADO: "gray",
 };
 
+const approvalVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
+  PENDIENTE: "yellow",
+  APROBADO: "green",
+  RECHAZADO: "red",
+};
+
 export default async function ContratosPage({
   searchParams,
 }: {
@@ -37,7 +43,9 @@ export default async function ContratosPage({
   });
 
   const rows = contracts.map((c) => {
-    const fixed = c.fixations.reduce((sum, f) => sum + f.fixedQuantity, 0);
+    const fixed = c.fixations
+      .filter((f) => f.approvalStatus === "APROBADO")
+      .reduce((sum, f) => sum + f.fixedQuantity, 0);
     return {
       contractNumber: c.contractNumber,
       client: c.client.name,
@@ -48,6 +56,7 @@ export default async function ContratosPage({
       currency: c.currency,
       fixedQuantity: fixed,
       status: c.status,
+      approvalStatus: c.approvalStatus,
       contractDate: c.contractDate.toISOString().slice(0, 10),
       id: c.id,
     };
@@ -117,6 +126,7 @@ export default async function ContratosPage({
               <th className="px-4 py-2 font-medium">Precio</th>
               <th className="px-4 py-2 font-medium">Fecha</th>
               <th className="px-4 py-2 font-medium">Estado</th>
+              <th className="px-4 py-2 font-medium">Aprobación</th>
             </tr>
           </thead>
           <tbody>
@@ -142,11 +152,14 @@ export default async function ContratosPage({
                 <td className="px-4 py-2">
                   <Badge variant={statusVariant[r.status]}>{r.status}</Badge>
                 </td>
+                <td className="px-4 py-2">
+                  <Badge variant={approvalVariant[r.approvalStatus]}>{r.approvalStatus}</Badge>
+                </td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-6 text-center text-neutral-400">
+                <td colSpan={9} className="px-4 py-6 text-center text-neutral-400">
                   No hay contratos que coincidan con los filtros.
                 </td>
               </tr>

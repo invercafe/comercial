@@ -24,6 +24,12 @@ enum ContractStatus {
   CANCELADO
 }
 
+enum ApprovalStatus {
+  PENDIENTE
+  APROBADO
+  RECHAZADO
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -33,8 +39,10 @@ model User {
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
 
-  contractsCreated Contract[] @relation("ContractCreatedBy")
-  fixationsCreated Fixation[] @relation("FixationCreatedBy")
+  contractsCreated  Contract[] @relation("ContractCreatedBy")
+  contractsApproved Contract[] @relation("ContractApprovedBy")
+  fixationsCreated  Fixation[] @relation("FixationCreatedBy")
+  fixationsApproved Fixation[] @relation("FixationApprovedBy")
 }
 
 model Client {
@@ -46,35 +54,55 @@ model Client {
 }
 
 model Contract {
-  id             String         @id @default(cuid())
-  contractNumber String         @unique
-  clientId       String
-  client         Client         @relation(fields: [clientId], references: [id])
-  product        String
-  quantity       Float
-  unit           String
-  price          Float
-  currency       String         @default("USD")
-  contractDate   DateTime
-  status         ContractStatus @default(REGISTRADO)
-  pdfUrl         String?
-  notes          String?
-  createdById    String
-  createdBy      User           @relation("ContractCreatedBy", fields: [createdById], references: [id])
-  createdAt      DateTime       @default(now())
+  id              String         @id @default(cuid())
+  contractNumber  String         @unique
+  clientId        String
+  client          Client         @relation(fields: [clientId], references: [id])
+  product         String
+  quantity        Float
+  unit            String
+  price           Float
+  currency        String         @default("USD")
+  contractDate    DateTime
+  status          ContractStatus @default(REGISTRADO)
+  pdfUrl          String?
+  notes           String?
+  createdById     String
+  createdBy       User           @relation("ContractCreatedBy", fields: [createdById], references: [id])
+  createdAt       DateTime       @default(now())
+
+  approvalStatus  ApprovalStatus @default(PENDIENTE)
+  approvedById    String?
+  approvedBy      User?          @relation("ContractApprovedBy", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  approvalComment String?
 
   fixations Fixation[]
 }
 
 model Fixation {
-  id          String   @id @default(cuid())
-  contractId  String
-  contract    Contract @relation(fields: [contractId], references: [id])
+  id            String   @id @default(cuid())
+  contractId    String
+  contract      Contract @relation(fields: [contractId], references: [id])
   fixedQuantity Float
-  fixedPrice  Float
-  fixedDate   DateTime
-  notes       String?
-  createdById String
-  createdBy   User     @relation("FixationCreatedBy", fields: [createdById], references: [id])
-  createdAt   DateTime @default(now())
+  fixedPrice    Float
+  fixedDate     DateTime
+  notes         String?
+  createdById   String
+  createdBy     User     @relation("FixationCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime @default(now())
+
+  approvalStatus  ApprovalStatus @default(PENDIENTE)
+  approvedById    String?
+  approvedBy      User?          @relation("FixationApprovedBy", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  approvalComment String?
+}
+
+model EmailNotification {
+  id        String   @id @default(cuid())
+  to        String
+  subject   String
+  body      String
+  createdAt DateTime @default(now())
 }

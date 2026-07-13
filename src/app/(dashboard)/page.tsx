@@ -5,14 +5,18 @@ import { RankingBarChart } from "@/components/charts/ranking-bar-chart";
 
 export default async function DashboardPage() {
   const contracts = await prisma.contract.findMany({
-    where: { status: { not: "CANCELADO" } },
+    where: { status: { not: "CANCELADO" }, approvalStatus: { not: "RECHAZADO" } },
     include: { client: true, fixations: true },
   });
 
   const totalContratos = contracts.length;
   const volumenTotal = contracts.reduce((sum, c) => sum + c.quantity, 0);
   const volumenFijado = contracts.reduce(
-    (sum, c) => sum + c.fixations.reduce((s, f) => s + f.fixedQuantity, 0),
+    (sum, c) =>
+      sum +
+      c.fixations
+        .filter((f) => f.approvalStatus === "APROBADO")
+        .reduce((s, f) => s + f.fixedQuantity, 0),
     0
   );
   const porcentajeFijado = volumenTotal > 0 ? (volumenFijado / volumenTotal) * 100 : 0;
@@ -37,6 +41,7 @@ export default async function DashboardPage() {
   const porMes = new Map<string, number>();
   for (const c of contracts) {
     for (const f of c.fixations) {
+      if (f.approvalStatus !== "APROBADO") continue;
       const month = f.fixedDate.toISOString().slice(0, 7);
       porMes.set(month, (porMes.get(month) ?? 0) + f.fixedQuantity);
     }

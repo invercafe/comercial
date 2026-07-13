@@ -52,6 +52,9 @@ async function main() {
       currency: "USD",
       contractDate: new Date("2026-05-10"),
       status: "PENDIENTE_FIJACION",
+      approvalStatus: "APROBADO",
+      approvedById: admin.id,
+      approvedAt: new Date("2026-05-10"),
       createdById: admin.id,
     },
   });
@@ -69,6 +72,9 @@ async function main() {
       currency: "USD",
       contractDate: new Date("2026-06-01"),
       status: "REGISTRADO",
+      approvalStatus: "APROBADO",
+      approvedById: admin.id,
+      approvedAt: new Date("2026-06-01"),
       createdById: admin.id,
     },
   });
@@ -82,6 +88,9 @@ async function main() {
       fixedQuantity: 200,
       fixedPrice: 860,
       fixedDate: new Date("2026-06-15"),
+      approvalStatus: "APROBADO",
+      approvedById: admin.id,
+      approvedAt: new Date("2026-06-15"),
       createdById: admin.id,
     },
   });

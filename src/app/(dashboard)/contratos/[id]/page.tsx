@@ -1,8 +1,12 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { canApprove } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NewFixationForm } from "@/components/forms/new-fixation-form";
+import { ContractApprovalActions } from "@/components/forms/contract-approval-actions";
+import { FixationApprovalActions } from "@/components/forms/fixation-approval-actions";
 
 const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
   REGISTRADO: "gray",
@@ -12,12 +16,21 @@ const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
   CANCELADO: "gray",
 };
 
+const approvalVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
+  PENDIENTE: "yellow",
+  APROBADO: "green",
+  RECHAZADO: "red",
+};
+
 export default async function ContratoDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const session = await auth();
+  const userCanApprove = canApprove(session?.user?.role);
+
   const contract = await prisma.contract.findUnique({
     where: { id },
     include: { client: true, fixations: { orderBy: { fixedDate: "asc" } } },
@@ -25,8 +38,14 @@ export default async function ContratoDetailPage({
 
   if (!contract) notFound();
 
-  const fixedQuantity = contract.fixations.reduce((sum, f) => sum + f.fixedQuantity, 0);
-  const remaining = contract.quantity - fixedQuantity;
+  const approvedFixations = contract.fixations.filter((f) => f.approvalStatus === "APROBADO");
+  const pendingFixations = contract.fixations.filter((f) => f.approvalStatus !== "APROBADO");
+
+  const fixedQuantity = approvedFixations.reduce((sum, f) => sum + f.fixedQuantity, 0);
+  const committed = contract.fixations
+    .filter((f) => f.approvalStatus !== "RECHAZADO")
+    .reduce((sum, f) => sum + f.fixedQuantity, 0);
+  const remaining = contract.quantity - committed;
 
   return (
     <div className="flex flex-col gap-4">
@@ -37,8 +56,17 @@ export default async function ContratoDetailPage({
           </h1>
           <p className="text-sm text-neutral-500">{contract.client.name}</p>
         </div>
-        <Badge variant={statusVariant[contract.status]}>{contract.status}</Badge>
+        <div className="flex gap-2">
+          <Badge variant={approvalVariant[contract.approvalStatus]}>
+            {contract.approvalStatus}
+          </Badge>
+          <Badge variant={statusVariant[contract.status]}>{contract.status}</Badge>
+        </div>
       </div>
+
+      {contract.approvalStatus === "PENDIENTE" && userCanApprove && (
+        <ContractApprovalActions contractId={contract.id} />
+      )}
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Card>
@@ -87,11 +115,11 @@ export default async function ContratoDetailPage({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Historial de fijaciones</CardTitle>
+            <CardTitle>Fijaciones aprobadas</CardTitle>
           </CardHeader>
           <CardContent>
-            {contract.fixations.length === 0 ? (
-              <p className="text-sm text-neutral-400">Sin fijaciones registradas</p>
+            {approvedFixations.length === 0 ? (
+              <p className="text-sm text-neutral-400">Sin fijaciones aprobadas</p>
             ) : (
               <table className="w-full text-sm">
                 <thead className="text-left text-neutral-500">
@@ -102,7 +130,7 @@ export default async function ContratoDetailPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {contract.fixations.map((f) => (
+                  {approvedFixations.map((f) => (
                     <tr key={f.id} className="border-t border-neutral-100">
                       <td className="py-2 text-neutral-600">
                         {f.fixedDate.toISOString().slice(0, 10)}
@@ -126,7 +154,11 @@ export default async function ContratoDetailPage({
             <CardTitle>Registrar fijación</CardTitle>
           </CardHeader>
           <CardContent>
-            {remaining <= 1e-6 ? (
+            {contract.approvalStatus !== "APROBADO" ? (
+              <p className="text-sm text-neutral-400">
+                El contrato debe estar aprobado antes de registrar fijaciones.
+              </p>
+            ) : remaining <= 1e-6 ? (
               <p className="text-sm text-neutral-400">
                 El contrato ya está completamente fijado.
               </p>
@@ -140,6 +172,57 @@ export default async function ContratoDetailPage({
           </CardContent>
         </Card>
       </div>
+
+      {pendingFixations.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Fijaciones pendientes / rechazadas</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <table className="w-full text-sm">
+              <thead className="text-left text-neutral-500">
+                <tr>
+                  <th className="pb-2 font-medium">Fecha</th>
+                  <th className="pb-2 font-medium">Cantidad</th>
+                  <th className="pb-2 font-medium">Precio</th>
+                  <th className="pb-2 font-medium">Estado</th>
+                  {userCanApprove && <th className="pb-2 font-medium"></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {pendingFixations.map((f) => (
+                  <tr key={f.id} className="border-t border-neutral-100">
+                    <td className="py-2 text-neutral-600">
+                      {f.fixedDate.toISOString().slice(0, 10)}
+                    </td>
+                    <td className="py-2 text-neutral-900">
+                      {f.fixedQuantity} {contract.unit}
+                    </td>
+                    <td className="py-2 text-neutral-600">
+                      {f.fixedPrice} {contract.currency}
+                    </td>
+                    <td className="py-2">
+                      <Badge variant={approvalVariant[f.approvalStatus]}>
+                        {f.approvalStatus}
+                      </Badge>
+                    </td>
+                    {userCanApprove && (
+                      <td className="py-2">
+                        {f.approvalStatus === "PENDIENTE" && (
+                          <FixationApprovalActions
+                            contractId={contract.id}
+                            fixationId={f.id}
+                          />
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
