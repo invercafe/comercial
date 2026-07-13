@@ -1,0 +1,80 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  ADMIN
+  VENDEDOR
+  APROBADOR
+}
+
+enum ContractStatus {
+  REGISTRADO
+  PENDIENTE_FIJACION
+  FIJADO_PARCIAL
+  FIJADO
+  CANCELADO
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(VENDEDOR)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  contractsCreated Contract[] @relation("ContractCreatedBy")
+  fixationsCreated Fixation[] @relation("FixationCreatedBy")
+}
+
+model Client {
+  id        String     @id @default(cuid())
+  name      String
+  contact   String?
+  createdAt DateTime   @default(now())
+  contracts Contract[]
+}
+
+model Contract {
+  id             String         @id @default(cuid())
+  contractNumber String         @unique
+  clientId       String
+  client         Client         @relation(fields: [clientId], references: [id])
+  product        String
+  quantity       Float
+  unit           String
+  price          Float
+  currency       String         @default("USD")
+  contractDate   DateTime
+  status         ContractStatus @default(REGISTRADO)
+  pdfUrl         String?
+  notes          String?
+  createdById    String
+  createdBy      User           @relation("ContractCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime       @default(now())
+
+  fixations Fixation[]
+}
+
+model Fixation {
+  id          String   @id @default(cuid())
+  contractId  String
+  contract    Contract @relation(fields: [contractId], references: [id])
+  fixedQuantity Float
+  fixedPrice  Float
+  fixedDate   DateTime
+  notes       String?
+  createdById String
+  createdBy   User     @relation("FixationCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+}
