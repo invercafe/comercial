@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { calculateContractTotals } from "@/lib/contract-calculations";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FixationTimelineChart } from "@/components/charts/fixation-timeline-chart";
 import { RankingBarChart } from "@/components/charts/ranking-bar-chart";
@@ -10,22 +11,27 @@ export default async function DashboardPage() {
   });
 
   const totalContratos = contracts.length;
-  const volumenTotal = contracts.reduce((sum, c) => sum + c.quantity, 0);
+  const volumenTotal = contracts.reduce(
+    (sum, c) => sum + calculateContractTotals(c).totalKg,
+    0
+  );
   const volumenFijado = contracts.reduce(
     (sum, c) =>
       sum +
       c.fixations
         .filter((f) => f.approvalStatus === "APROBADO")
-        .reduce((s, f) => s + f.fixedQuantity, 0),
+        .reduce((s, f) => s + f.fixedQuantity * c.kgPerUnit, 0),
     0
   );
   const porcentajeFijado = volumenTotal > 0 ? (volumenFijado / volumenTotal) * 100 : 0;
 
   const porCliente = new Map<string, number>();
-  const porProducto = new Map<string, number>();
+  const porCalidad = new Map<string, number>();
   for (const c of contracts) {
-    porCliente.set(c.client.name, (porCliente.get(c.client.name) ?? 0) + c.quantity);
-    porProducto.set(c.product, (porProducto.get(c.product) ?? 0) + c.quantity);
+    const { totalKg } = calculateContractTotals(c);
+    porCliente.set(c.client.name, (porCliente.get(c.client.name) ?? 0) + totalKg);
+    const quality = c.quality || "Sin calidad";
+    porCalidad.set(quality, (porCalidad.get(quality) ?? 0) + totalKg);
   }
 
   const rankingClientes = [...porCliente.entries()]
@@ -33,7 +39,7 @@ export default async function DashboardPage() {
     .sort((a, b) => b.volumen - a.volumen)
     .slice(0, 8);
 
-  const rankingProductos = [...porProducto.entries()]
+  const rankingCalidad = [...porCalidad.entries()]
     .map(([name, volumen]) => ({ name, volumen }))
     .sort((a, b) => b.volumen - a.volumen)
     .slice(0, 8);
@@ -43,7 +49,7 @@ export default async function DashboardPage() {
     for (const f of c.fixations) {
       if (f.approvalStatus !== "APROBADO") continue;
       const month = f.fixedDate.toISOString().slice(0, 7);
-      porMes.set(month, (porMes.get(month) ?? 0) + f.fixedQuantity);
+      porMes.set(month, (porMes.get(month) ?? 0) + f.fixedQuantity * c.kgPerUnit);
     }
   }
   const timeline = [...porMes.entries()]
@@ -65,7 +71,7 @@ export default async function DashboardPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Volumen total vendido</CardTitle>
+            <CardTitle>Volumen total vendido (kg)</CardTitle>
           </CardHeader>
           <CardContent className="text-2xl font-semibold text-neutral-900">
             {volumenTotal.toLocaleString()}
@@ -83,7 +89,7 @@ export default async function DashboardPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Evolución de fijaciones en el tiempo</CardTitle>
+          <CardTitle>Evolución de fijaciones en el tiempo (kg)</CardTitle>
         </CardHeader>
         <CardContent>
           {timeline.length === 0 ? (
@@ -97,7 +103,7 @@ export default async function DashboardPage() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Ranking por cliente</CardTitle>
+            <CardTitle>Ranking por cliente (kg)</CardTitle>
           </CardHeader>
           <CardContent>
             {rankingClientes.length === 0 ? (
@@ -109,13 +115,13 @@ export default async function DashboardPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Ranking por producto</CardTitle>
+            <CardTitle>Ranking por calidad (kg)</CardTitle>
           </CardHeader>
           <CardContent>
-            {rankingProductos.length === 0 ? (
+            {rankingCalidad.length === 0 ? (
               <p className="text-sm text-neutral-400">Sin datos.</p>
             ) : (
-              <RankingBarChart data={rankingProductos} />
+              <RankingBarChart data={rankingCalidad} />
             )}
           </CardContent>
         </Card>

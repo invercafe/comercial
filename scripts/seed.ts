@@ -6,7 +6,34 @@ import bcrypt from "bcryptjs";
 const adapter = new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
 
+const LIST_OPTIONS: Record<string, string[]> = {
+  BROKER: ["Volcafe", "Olam", "Ecom Trading"],
+  KG_PER_UNIT: ["60", "69", "70"],
+  PACKING_TYPE: ["Sacos de fique", "Jute bags", "Big bag (super sacos)"],
+  ADDITIONAL_PACKING: ["GrainPro / hermético", "Paletizado"],
+  QUALITY: ["Excelso EP", "Extra", "UGQ"],
+  CERT: ["Orgánico", "Rainforest Alliance", "Fairtrade"],
+  CERT_GROUP: ["Cooperativa Central", "Asociación Regional"],
+  SHIPPING_MONTH: [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+  ],
+  SHIPPING_HALF: ["1", "2"],
+  PORT: ["Buenaventura", "Cartagena", "Santa Marta"],
+  FUTURE_POSITION: ["Mar", "May", "Jul", "Sep", "Dec"],
+};
+
 async function main() {
+  for (const [category, values] of Object.entries(LIST_OPTIONS)) {
+    for (const value of values) {
+      await prisma.listOption.upsert({
+        where: { category_value: { category, value } },
+        update: {},
+        create: { category, value },
+      });
+    }
+  }
+
   const adminPassword = await bcrypt.hash("admin1234", 10);
   const admin = await prisma.user.upsert({
     where: { email: "admin@empresa.com" },
@@ -16,6 +43,18 @@ async function main() {
       email: "admin@empresa.com",
       passwordHash: adminPassword,
       role: "ADMIN",
+    },
+  });
+
+  const vendedorPassword = await bcrypt.hash("vendedor123", 10);
+  await prisma.user.upsert({
+    where: { email: "vendedor@empresa.com" },
+    update: {},
+    create: {
+      name: "Vendedor Prueba",
+      email: "vendedor@empresa.com",
+      passwordHash: vendedorPassword,
+      role: "VENDEDOR",
     },
   });
 
@@ -39,42 +78,36 @@ async function main() {
     },
   });
 
+  // Contrato 1: precio diferencial, aprobado, con una fijación parcial aprobada.
   const contrato1 = await prisma.contract.upsert({
     where: { contractNumber: "PO-2026-0001" },
     update: {},
     create: {
       contractNumber: "PO-2026-0001",
       clientId: cliente1.id,
-      product: "Café pergamino",
-      quantity: 500,
-      unit: "sacos 70kg",
-      price: 850,
-      currency: "USD",
       contractDate: new Date("2026-05-10"),
+      sellerRef: "SR-001",
+      buyerRef: "BR-001",
+      broker: "Volcafe",
+      brokerRef: "VC-2026-01",
+      quantity: 500,
+      kgPerUnit: 70,
+      packingType: "Sacos de fique",
+      quality: "Excelso EP",
+      cert: "Rainforest Alliance",
+      certGroup: "Cooperativa Central",
+      shippingMonth: "Julio",
+      shippingHalf: "1",
+      port: "Buenaventura",
+      priceType: "DIFERENCIAL",
+      price: 25,
+      futurePosition: "Sep",
+      additionalLotsFx: 0,
+      pss: false,
       status: "PENDIENTE_FIJACION",
       approvalStatus: "APROBADO",
       approvedById: admin.id,
       approvedAt: new Date("2026-05-10"),
-      createdById: admin.id,
-    },
-  });
-
-  await prisma.contract.upsert({
-    where: { contractNumber: "PO-2026-0002" },
-    update: {},
-    create: {
-      contractNumber: "PO-2026-0002",
-      clientId: cliente2.id,
-      product: "Cacao en grano",
-      quantity: 200,
-      unit: "toneladas",
-      price: 6200,
-      currency: "USD",
-      contractDate: new Date("2026-06-01"),
-      status: "REGISTRADO",
-      approvalStatus: "APROBADO",
-      approvedById: admin.id,
-      approvedAt: new Date("2026-06-01"),
       createdById: admin.id,
     },
   });
@@ -86,7 +119,7 @@ async function main() {
       id: "fijacion-demo-1",
       contractId: contrato1.id,
       fixedQuantity: 200,
-      fixedPrice: 860,
+      fixedPrice: 195,
       fixedDate: new Date("2026-06-15"),
       approvalStatus: "APROBADO",
       approvedById: admin.id,
@@ -100,8 +133,62 @@ async function main() {
     data: { status: "FIJADO_PARCIAL" },
   });
 
+  // Contrato 2: precio fijo, aprobado (no requiere fijaciones).
+  await prisma.contract.upsert({
+    where: { contractNumber: "PO-2026-0002" },
+    update: {},
+    create: {
+      contractNumber: "PO-2026-0002",
+      clientId: cliente2.id,
+      contractDate: new Date("2026-06-01"),
+      sellerRef: "SR-002",
+      buyerRef: "BR-002",
+      broker: "Olam",
+      quantity: 300,
+      kgPerUnit: 69,
+      packingType: "Jute bags",
+      additionalPacking: "GrainPro / hermético",
+      quality: "Extra",
+      cert: "Orgánico",
+      certGroup: "Asociación Regional",
+      shippingMonth: "Agosto",
+      shippingHalf: "2",
+      port: "Cartagena",
+      priceType: "FIJO",
+      price: 210,
+      pss: true,
+      pssGrams: 300,
+      status: "FIJADO",
+      approvalStatus: "APROBADO",
+      approvedById: admin.id,
+      approvedAt: new Date("2026-06-01"),
+      createdById: admin.id,
+    },
+  });
+
+  // Contrato 3: pendiente de aprobación (para probar la cola de aprobaciones).
+  await prisma.contract.upsert({
+    where: { contractNumber: "PO-2026-0003" },
+    update: {},
+    create: {
+      contractNumber: "PO-2026-0003",
+      clientId: cliente1.id,
+      contractDate: new Date("2026-07-01"),
+      quantity: 250,
+      kgPerUnit: 70,
+      quality: "UGQ",
+      priceType: "DIFERENCIAL",
+      price: 20,
+      futurePosition: "Dec",
+      status: "REGISTRADO",
+      approvalStatus: "PENDIENTE",
+      createdById: admin.id,
+    },
+  });
+
   console.log("Seed completado.");
   console.log("Usuario admin: admin@empresa.com / admin1234");
+  console.log("Usuario vendedor: vendedor@empresa.com / vendedor123");
 }
 
 main()

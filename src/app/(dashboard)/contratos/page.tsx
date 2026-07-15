@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { calculateContractTotals } from "@/lib/contract-calculations";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -31,7 +32,7 @@ export default async function ContratosPage({
   const contracts = await prisma.contract.findMany({
     where: {
       clientId: params.clientId || undefined,
-      product: params.product ? { contains: params.product } : undefined,
+      quality: params.quality ? { contains: params.quality } : undefined,
       status: (params.status as never) || undefined,
       contractDate: {
         gte: params.from ? new Date(params.from) : undefined,
@@ -46,14 +47,18 @@ export default async function ContratosPage({
     const fixed = c.fixations
       .filter((f) => f.approvalStatus === "APROBADO")
       .reduce((sum, f) => sum + f.fixedQuantity, 0);
+    const { totalKg } = calculateContractTotals({
+      quantity: c.quantity,
+      kgPerUnit: c.kgPerUnit,
+      additionalLotsFx: c.additionalLotsFx,
+    });
     return {
       contractNumber: c.contractNumber,
       client: c.client.name,
-      product: c.product,
-      quantity: c.quantity,
-      unit: c.unit,
+      quality: c.quality ?? "",
+      totalKg,
+      priceType: c.priceType,
       price: c.price,
-      currency: c.currency,
       fixedQuantity: fixed,
       status: c.status,
       approvalStatus: c.approvalStatus,
@@ -87,8 +92,8 @@ export default async function ContratosPage({
           </Select>
         </div>
         <div className="flex flex-col gap-1">
-          <label className="text-xs text-neutral-500">Producto</label>
-          <Input name="product" defaultValue={params.product ?? ""} className="w-40" />
+          <label className="text-xs text-neutral-500">Calidad</label>
+          <Input name="quality" defaultValue={params.quality ?? ""} className="w-40" />
         </div>
         <div className="flex flex-col gap-1">
           <label className="text-xs text-neutral-500">Estado</label>
@@ -120,8 +125,8 @@ export default async function ContratosPage({
             <tr>
               <th className="px-4 py-2 font-medium">Contrato</th>
               <th className="px-4 py-2 font-medium">Cliente</th>
-              <th className="px-4 py-2 font-medium">Producto</th>
-              <th className="px-4 py-2 font-medium">Cantidad</th>
+              <th className="px-4 py-2 font-medium">Calidad</th>
+              <th className="px-4 py-2 font-medium">Total kg</th>
               <th className="px-4 py-2 font-medium">Fijado</th>
               <th className="px-4 py-2 font-medium">Precio</th>
               <th className="px-4 py-2 font-medium">Fecha</th>
@@ -138,15 +143,13 @@ export default async function ContratosPage({
                   </Link>
                 </td>
                 <td className="px-4 py-2 text-neutral-900">{r.client}</td>
-                <td className="px-4 py-2 text-neutral-600">{r.product}</td>
+                <td className="px-4 py-2 text-neutral-600">{r.quality || "—"}</td>
+                <td className="px-4 py-2 text-neutral-600">{r.totalKg.toLocaleString()}</td>
                 <td className="px-4 py-2 text-neutral-600">
-                  {r.quantity} {r.unit}
+                  {r.priceType === "DIFERENCIAL" ? `${r.fixedQuantity} unidades` : "—"}
                 </td>
                 <td className="px-4 py-2 text-neutral-600">
-                  {r.fixedQuantity} {r.unit}
-                </td>
-                <td className="px-4 py-2 text-neutral-600">
-                  {r.price} {r.currency}
+                  {r.price} usd cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})
                 </td>
                 <td className="px-4 py-2 text-neutral-600">{r.contractDate}</td>
                 <td className="px-4 py-2">

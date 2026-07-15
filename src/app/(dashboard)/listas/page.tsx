@@ -1,0 +1,35 @@
+import { prisma } from "@/lib/prisma";
+import { LIST_CATEGORIES } from "@/lib/list-categories";
+import { ListCategoryManager } from "@/components/forms/list-category-manager";
+
+export default async function ListasPage() {
+  const options = await prisma.listOption.findMany({
+    where: { active: true },
+    orderBy: { value: "asc" },
+  });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <h1 className="text-xl font-semibold text-neutral-900">Listas</h1>
+        <p className="text-sm text-neutral-500">
+          Opciones disponibles en el formulario de contratos. También se pueden agregar
+          directamente desde ahí con &quot;+ nueva opción&quot;.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {LIST_CATEGORIES.map(({ category, label }) => (
+          <ListCategoryManager
+            key={category}
+            category={category}
+            label={label}
+            options={options
+              .filter((o) => o.category === category)
+              .map((o) => ({ id: o.id, value: o.value }))}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

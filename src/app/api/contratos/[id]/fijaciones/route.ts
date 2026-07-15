@@ -42,6 +42,13 @@ export async function POST(
     );
   }
 
+  if (contract.priceType !== "DIFERENCIAL") {
+    return NextResponse.json(
+      { error: "Solo los contratos con precio diferencial requieren fijaciones" },
+      { status: 400 }
+    );
+  }
+
   const committed = contract.fixations
     .filter((f) => f.approvalStatus !== "RECHAZADO")
     .reduce((sum, f) => sum + f.fixedQuantity, 0);
@@ -49,7 +56,7 @@ export async function POST(
 
   if (parsed.data.fixedQuantity > remaining + 1e-6) {
     return NextResponse.json(
-      { error: `La cantidad excede lo pendiente por fijar (${remaining} ${contract.unit})` },
+      { error: `La cantidad excede lo pendiente por fijar (${remaining} unidades)` },
       { status: 400 }
     );
   }
@@ -68,7 +75,7 @@ export async function POST(
 
   await notifyInternalTeam(
     `Nueva fijación pendiente de aprobación: ${contract.contractNumber}`,
-    `Se registró una fijación de ${parsed.data.fixedQuantity} ${contract.unit} a ${parsed.data.fixedPrice} ${contract.currency} sobre el contrato ${contract.contractNumber} y está pendiente de aprobación.`
+    `Se registró una fijación de ${parsed.data.fixedQuantity} unidades a ${parsed.data.fixedPrice} usd cents/lb sobre el contrato ${contract.contractNumber} y está pendiente de aprobación.`
   );
 
   return NextResponse.json(fixation, { status: 201 });

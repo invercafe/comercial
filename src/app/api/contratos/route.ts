@@ -3,20 +3,45 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
+import { calculateContractTotals } from "@/lib/contract-calculations";
 
-const createContractSchema = z.object({
-  contractNumber: z.string().min(1),
-  clientId: z.string().min(1).optional(),
-  newClientName: z.string().min(1).optional(),
-  product: z.string().min(1),
-  quantity: z.coerce.number().positive(),
-  unit: z.string().min(1),
-  price: z.coerce.number().positive(),
-  currency: z.string().min(1),
-  contractDate: z.string().min(1),
-  pdfUrl: z.string().optional(),
-  notes: z.string().optional(),
-});
+const createContractSchema = z
+  .object({
+    contractNumber: z.string().min(1),
+    clientId: z.string().min(1).optional(),
+    newClientName: z.string().min(1).optional(),
+    contractDate: z.string().min(1),
+    sellerRef: z.string().optional(),
+    buyerRef: z.string().optional(),
+    broker: z.string().optional(),
+    brokerRef: z.string().optional(),
+    quantity: z.coerce.number().positive(),
+    kgPerUnit: z.coerce.number().positive(),
+    packingType: z.string().optional(),
+    additionalPacking: z.string().optional(),
+    quality: z.string().optional(),
+    cert: z.string().optional(),
+    certGroup: z.string().optional(),
+    shippingMonth: z.string().optional(),
+    shippingHalf: z.string().optional(),
+    port: z.string().optional(),
+    priceType: z.enum(["FIJO", "DIFERENCIAL"]),
+    price: z.coerce.number().positive(),
+    futurePosition: z.string().optional(),
+    additionalLotsFx: z.coerce.number().optional(),
+    pss: z.coerce.boolean().optional(),
+    pssGrams: z.coerce.number().optional(),
+    pdfUrl: z.string().optional(),
+    notes: z.string().optional(),
+  })
+  .refine((data) => data.priceType !== "DIFERENCIAL" || !!data.futurePosition, {
+    message: "La posición de futuro es obligatoria cuando el precio es diferencial",
+    path: ["futurePosition"],
+  })
+  .refine((data) => !data.pss || (data.pssGrams ?? 0) > 0, {
+    message: "Los gramos de PSS son obligatorios cuando PSS está activado",
+    path: ["pssGrams"],
+  });
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -26,7 +51,7 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const clientId = searchParams.get("clientId") ?? undefined;
-  const product = searchParams.get("product") ?? undefined;
+  const quality = searchParams.get("quality") ?? undefined;
   const status = searchParams.get("status") ?? undefined;
   const from = searchParams.get("from") ?? undefined;
   const to = searchParams.get("to") ?? undefined;
@@ -34,7 +59,7 @@ export async function GET(req: Request) {
   const contracts = await prisma.contract.findMany({
     where: {
       clientId: clientId || undefined,
-      product: product ? { contains: product } : undefined,
+      quality: quality ? { contains: quality } : undefined,
       status: (status as never) || undefined,
       contractDate: {
         gte: from ? new Date(from) : undefined,
@@ -88,12 +113,27 @@ export async function POST(req: Request) {
     data: {
       contractNumber: data.contractNumber,
       clientId,
-      product: data.product,
-      quantity: data.quantity,
-      unit: data.unit,
-      price: data.price,
-      currency: data.currency,
       contractDate: new Date(data.contractDate),
+      sellerRef: data.sellerRef,
+      buyerRef: data.buyerRef,
+      broker: data.broker,
+      brokerRef: data.brokerRef,
+      quantity: data.quantity,
+      kgPerUnit: data.kgPerUnit,
+      packingType: data.packingType,
+      additionalPacking: data.additionalPacking,
+      quality: data.quality,
+      cert: data.cert,
+      certGroup: data.certGroup,
+      shippingMonth: data.shippingMonth,
+      shippingHalf: data.shippingHalf,
+      port: data.port,
+      priceType: data.priceType,
+      price: data.price,
+      futurePosition: data.priceType === "DIFERENCIAL" ? data.futurePosition : undefined,
+      additionalLotsFx: data.priceType === "DIFERENCIAL" ? data.additionalLotsFx ?? 0 : 0,
+      pss: data.pss ?? false,
+      pssGrams: data.pss ? data.pssGrams : undefined,
       pdfUrl: data.pdfUrl,
       notes: data.notes,
       status: "REGISTRADO",
@@ -102,9 +142,11 @@ export async function POST(req: Request) {
     },
   });
 
+  const { totalKg } = calculateContractTotals(data);
+
   await notifyInternalTeam(
     `Nuevo contrato pendiente de aprobación: ${contract.contractNumber}`,
-    `Se registró el contrato ${contract.contractNumber} (${data.product}, ${data.quantity} ${data.unit}) y está pendiente de aprobación.`
+    `Se registró el contrato ${contract.contractNumber} (${totalKg.toLocaleString()} kg, precio ${data.priceType.toLowerCase()}) y está pendiente de aprobación.`
   );
 
   return NextResponse.json(contract, { status: 201 });

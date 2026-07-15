@@ -38,7 +38,8 @@ export default async function AprobacionesPage() {
                       {c.contractNumber}
                     </Link>
                     <p className="text-sm text-neutral-500">
-                      {c.client.name} · {c.product} · {c.quantity} {c.unit}
+                      {c.client.name} · {c.quality || "Sin calidad"} · {c.quantity} unidades ×{" "}
+                      {c.kgPerUnit} kg
                     </p>
                   </div>
                 </div>
@@ -70,8 +71,8 @@ export default async function AprobacionesPage() {
                     {f.contract.contractNumber}
                   </Link>
                   <p className="text-sm text-neutral-500">
-                    {f.contract.client.name} · {f.fixedQuantity} {f.contract.unit} a{" "}
-                    {f.fixedPrice} {f.contract.currency}
+                    {f.contract.client.name} · {f.fixedQuantity} unidades a {f.fixedPrice} usd
+                    cents/lb
                   </p>
                 </div>
                 <FixationApprovalActions contractId={f.contract.id} fixationId={f.id} />

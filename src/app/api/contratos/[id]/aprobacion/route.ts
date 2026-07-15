@@ -42,6 +42,13 @@ export async function PATCH(
 
   const { decision, comment } = parsed.data;
 
+  const newStatus =
+    decision === "APROBADO"
+      ? contract.priceType === "FIJO"
+        ? "FIJADO"
+        : "PENDIENTE_FIJACION"
+      : contract.status;
+
   const updated = await prisma.contract.update({
     where: { id },
     data: {
@@ -49,7 +56,7 @@ export async function PATCH(
       approvedById: session.user.id,
       approvedAt: new Date(),
       approvalComment: comment,
-      status: decision === "APROBADO" ? "PENDIENTE_FIJACION" : contract.status,
+      status: newStatus,
     },
   });
 
@@ -59,8 +66,8 @@ export async function PATCH(
       ? `Tu contrato ${contract.contractNumber} fue aprobado`
       : `Tu contrato ${contract.contractNumber} fue rechazado`,
     decision === "APROBADO"
-      ? `El contrato ${contract.contractNumber} (${contract.product}) fue aprobado.`
-      : `El contrato ${contract.contractNumber} (${contract.product}) fue rechazado.${comment ? ` Motivo: ${comment}` : ""}`
+      ? `El contrato ${contract.contractNumber} fue aprobado.`
+      : `El contrato ${contract.contractNumber} fue rechazado.${comment ? ` Motivo: ${comment}` : ""}`
   );
 
   return NextResponse.json(updated);

@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
+import { EditableSelect } from "@/components/forms/editable-select";
+import { calculateContractTotals } from "@/lib/contract-calculations";
 
 export function NewContractForm({
   clients,
@@ -22,18 +24,39 @@ export function NewContractForm({
     contractNumber: "",
     clientId: clients[0]?.id ?? "",
     newClientName: "",
-    product: "",
-    quantity: "",
-    unit: "",
-    price: "",
-    currency: "USD",
     contractDate: "",
+    sellerRef: "",
+    buyerRef: "",
+    broker: "",
+    brokerRef: "",
+    quantity: "",
+    kgPerUnit: "",
+    packingType: "",
+    additionalPacking: "",
+    quality: "",
+    cert: "",
+    certGroup: "",
+    shippingMonth: "",
+    shippingHalf: "",
+    port: "",
+    priceType: "DIFERENCIAL",
+    price: "",
+    futurePosition: "",
+    additionalLotsFx: "0",
+    pss: false,
+    pssGrams: "",
     notes: "",
   });
 
   function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
+
+  const totals = calculateContractTotals({
+    quantity: Number(form.quantity) || 0,
+    kgPerUnit: Number(form.kgPerUnit) || 0,
+    additionalLotsFx: Number(form.additionalLotsFx) || 0,
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -82,127 +105,306 @@ export function NewContractForm({
   }
 
   return (
-    <Card className="max-w-2xl">
+    <Card className="max-w-3xl">
       <CardContent>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-2">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label>Número de contrato (P.O.)</Label>
-              <Input
-                required
-                value={form.contractNumber}
-                onChange={(e) => update("contractNumber", e.target.value)}
-              />
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6 pt-2">
+          <section className="flex flex-col gap-4">
+            <h2 className="text-sm font-semibold text-neutral-900">Identificación</h2>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Número de contrato (P.O.)</Label>
+                <Input
+                  required
+                  value={form.contractNumber}
+                  onChange={(e) => update("contractNumber", e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Fecha de contrato</Label>
+                <Input
+                  type="date"
+                  required
+                  value={form.contractDate}
+                  onChange={(e) => update("contractDate", e.target.value)}
+                />
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Fecha de contrato</Label>
-              <Input
-                type="date"
-                required
-                value={form.contractDate}
-                onChange={(e) => update("contractDate", e.target.value)}
-              />
-            </div>
-          </div>
 
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <Label>Cliente</Label>
-              <button
-                type="button"
-                className="text-xs text-blue-600 hover:underline"
-                onClick={() => setUseNewClient((v) => !v)}
-              >
-                {useNewClient ? "Elegir cliente existente" : "+ Nuevo cliente"}
-              </button>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <Label>Cliente</Label>
+                <button
+                  type="button"
+                  className="text-xs text-blue-600 hover:underline"
+                  onClick={() => setUseNewClient((v) => !v)}
+                >
+                  {useNewClient ? "Elegir cliente existente" : "+ Nuevo cliente"}
+                </button>
+              </div>
+              {useNewClient ? (
+                <Input
+                  placeholder="Nombre del nuevo cliente"
+                  required
+                  value={form.newClientName}
+                  onChange={(e) => update("newClientName", e.target.value)}
+                />
+              ) : (
+                <Select
+                  required
+                  value={form.clientId}
+                  onChange={(e) => update("clientId", e.target.value)}
+                >
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
             </div>
-            {useNewClient ? (
-              <Input
-                placeholder="Nombre del nuevo cliente"
-                required
-                value={form.newClientName}
-                onChange={(e) => update("newClientName", e.target.value)}
-              />
-            ) : (
-              <Select
-                required
-                value={form.clientId}
-                onChange={(e) => update("clientId", e.target.value)}
-              >
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Seller ref</Label>
+                <Input
+                  value={form.sellerRef}
+                  onChange={(e) => update("sellerRef", e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Buyer ref</Label>
+                <Input
+                  value={form.buyerRef}
+                  onChange={(e) => update("buyerRef", e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Broker</Label>
+                <EditableSelect
+                  category="BROKER"
+                  value={form.broker}
+                  onChange={(v) => update("broker", v)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Broker ref</Label>
+                <Input
+                  value={form.brokerRef}
+                  onChange={(e) => update("brokerRef", e.target.value)}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
+            <h2 className="text-sm font-semibold text-neutral-900">Cantidad y empaque</h2>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Cantidad (unidades)</Label>
+                <Input
+                  type="number"
+                  step="any"
+                  required
+                  value={form.quantity}
+                  onChange={(e) => update("quantity", e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Kg por unidad</Label>
+                <EditableSelect
+                  category="KG_PER_UNIT"
+                  value={form.kgPerUnit}
+                  onChange={(v) => update("kgPerUnit", v)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Tipo de empaque</Label>
+                <EditableSelect
+                  category="PACKING_TYPE"
+                  value={form.packingType}
+                  onChange={(v) => update("packingType", v)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Empaque adicional</Label>
+                <EditableSelect
+                  category="ADDITIONAL_PACKING"
+                  value={form.additionalPacking}
+                  onChange={(v) => update("additionalPacking", v)}
+                />
+              </div>
+            </div>
+
+            {(Number(form.quantity) > 0 || Number(form.kgPerUnit) > 0) && (
+              <div className="rounded-md bg-neutral-50 p-3 text-sm text-neutral-600">
+                Total: {totals.totalKg.toLocaleString()} kg · equivalente a{" "}
+                {totals.equiBags70kg.toFixed(1)} sacos de 70kg
+              </div>
             )}
-          </div>
+          </section>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label>Producto</Label>
-              <Input
-                required
-                value={form.product}
-                onChange={(e) => update("product", e.target.value)}
-              />
+          <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
+            <h2 className="text-sm font-semibold text-neutral-900">Calidad y certificación</h2>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Calidad</Label>
+                <EditableSelect
+                  category="QUALITY"
+                  value={form.quality}
+                  onChange={(v) => update("quality", v)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Certificación</Label>
+                <EditableSelect
+                  category="CERT"
+                  value={form.cert}
+                  onChange={(v) => update("cert", v)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Grupo de certificación</Label>
+                <EditableSelect
+                  category="CERT_GROUP"
+                  value={form.certGroup}
+                  onChange={(v) => update("certGroup", v)}
+                />
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Unidad</Label>
-              <Input
-                placeholder="sacos, toneladas..."
-                required
-                value={form.unit}
-                onChange={(e) => update("unit", e.target.value)}
-              />
-            </div>
-          </div>
+          </section>
 
-          <div className="grid grid-cols-3 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label>Cantidad</Label>
-              <Input
-                type="number"
-                step="any"
-                required
-                value={form.quantity}
-                onChange={(e) => update("quantity", e.target.value)}
-              />
+          <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
+            <h2 className="text-sm font-semibold text-neutral-900">Logística</h2>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Mes de embarque</Label>
+                <EditableSelect
+                  category="SHIPPING_MONTH"
+                  value={form.shippingMonth}
+                  onChange={(v) => update("shippingMonth", v)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Quincena de embarque</Label>
+                <EditableSelect
+                  category="SHIPPING_HALF"
+                  value={form.shippingHalf}
+                  onChange={(v) => update("shippingHalf", v)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Puerto</Label>
+                <EditableSelect
+                  category="PORT"
+                  value={form.port}
+                  onChange={(v) => update("port", v)}
+                />
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Precio</Label>
-              <Input
-                type="number"
-                step="any"
-                required
-                value={form.price}
-                onChange={(e) => update("price", e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Moneda</Label>
-              <Input
-                required
-                value={form.currency}
-                onChange={(e) => update("currency", e.target.value)}
-              />
-            </div>
-          </div>
+          </section>
 
-          <div className="flex flex-col gap-1.5">
-            <Label>Adjuntar PDF del contrato (opcional)</Label>
-            <input
-              type="file"
-              accept="application/pdf"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="text-sm"
-            />
-          </div>
+          <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
+            <h2 className="text-sm font-semibold text-neutral-900">Precio</h2>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Tipo de precio</Label>
+                <Select
+                  value={form.priceType}
+                  onChange={(e) => update("priceType", e.target.value)}
+                >
+                  <option value="DIFERENCIAL">Diferencial (contra NY KC)</option>
+                  <option value="FIJO">Fijo</option>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Precio (usd cents/lb)</Label>
+                <Input
+                  type="number"
+                  step="any"
+                  required
+                  value={form.price}
+                  onChange={(e) => update("price", e.target.value)}
+                />
+              </div>
+            </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label>Notas</Label>
-            <Input value={form.notes} onChange={(e) => update("notes", e.target.value)} />
-          </div>
+            {form.priceType === "DIFERENCIAL" && (
+              <div className="grid grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Posición de futuro (NY KC)</Label>
+                  <EditableSelect
+                    category="FUTURE_POSITION"
+                    value={form.futurePosition}
+                    onChange={(v) => update("futurePosition", v)}
+                    required
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Lotes adicionales a fijar</Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={form.additionalLotsFx}
+                    onChange={(e) => update("additionalLotsFx", e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {form.priceType === "DIFERENCIAL" && Number(form.quantity) > 0 && (
+              <div className="rounded-md bg-neutral-50 p-3 text-sm text-neutral-600">
+                Equivalente a {totals.equiLots275Bags.toFixed(2)} lotes (275 sacos) · total con
+                lotes adicionales: {totals.total275BagsPfLots.toFixed(2)} lotes
+              </div>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
+            <label className="flex items-center gap-2 text-sm text-neutral-700">
+              <input
+                type="checkbox"
+                checked={form.pss}
+                onChange={(e) => update("pss", e.target.checked)}
+              />
+              PSS
+            </label>
+            {form.pss && (
+              <div className="flex flex-col gap-1.5 max-w-xs">
+                <Label>PSS (gramos)</Label>
+                <Input
+                  type="number"
+                  step="any"
+                  required
+                  value={form.pssGrams}
+                  onChange={(e) => update("pssGrams", e.target.value)}
+                />
+              </div>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Adjuntar PDF del contrato (opcional)</Label>
+              <input
+                type="file"
+                accept="application/pdf"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                className="text-sm"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Notas</Label>
+              <Input value={form.notes} onChange={(e) => update("notes", e.target.value)} />
+            </div>
+          </section>
 
           {error && <p className="text-sm text-red-600">{error}</p>}
 

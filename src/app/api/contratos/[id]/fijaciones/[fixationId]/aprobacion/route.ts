@@ -64,8 +64,8 @@ export async function PATCH(
       ? `Fijación aprobada en tu contrato ${contract.contractNumber}`
       : `Fijación rechazada en tu contrato ${contract.contractNumber}`,
     decision === "APROBADO"
-      ? `Se aprobó la fijación de ${fixation.fixedQuantity} ${contract.unit} a ${fixation.fixedPrice} ${contract.currency} sobre el contrato ${contract.contractNumber}.`
-      : `Se rechazó la fijación de ${fixation.fixedQuantity} ${contract.unit} sobre el contrato ${contract.contractNumber}.${comment ? ` Motivo: ${comment}` : ""}`
+      ? `Se aprobó la fijación de ${fixation.fixedQuantity} unidades a ${fixation.fixedPrice} usd cents/lb sobre el contrato ${contract.contractNumber}.`
+      : `Se rechazó la fijación de ${fixation.fixedQuantity} unidades sobre el contrato ${contract.contractNumber}.${comment ? ` Motivo: ${comment}` : ""}`
   );
 
   return NextResponse.json({ ok: true });

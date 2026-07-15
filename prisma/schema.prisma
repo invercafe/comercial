@@ -54,22 +54,44 @@ model Client {
 }
 
 model Contract {
-  id              String         @id @default(cuid())
-  contractNumber  String         @unique
-  clientId        String
-  client          Client         @relation(fields: [clientId], references: [id])
-  product         String
-  quantity        Float
-  unit            String
-  price           Float
-  currency        String         @default("USD")
-  contractDate    DateTime
-  status          ContractStatus @default(REGISTRADO)
-  pdfUrl          String?
-  notes           String?
-  createdById     String
-  createdBy       User           @relation("ContractCreatedBy", fields: [createdById], references: [id])
-  createdAt       DateTime       @default(now())
+  id             String   @id @default(cuid())
+  contractNumber String   @unique
+  clientId       String
+  client         Client   @relation(fields: [clientId], references: [id])
+  contractDate   DateTime
+
+  sellerRef String?
+  buyerRef  String?
+  broker    String?
+  brokerRef String?
+
+  quantity          Float
+  kgPerUnit         Float
+  packingType       String?
+  additionalPacking String?
+
+  quality   String?
+  cert      String?
+  certGroup String?
+
+  shippingMonth String?
+  shippingHalf  String?
+  port          String?
+
+  priceType        String
+  price            Float
+  futurePosition   String?
+  additionalLotsFx Float?  @default(0)
+
+  pss      Boolean @default(false)
+  pssGrams Float?
+
+  status      ContractStatus @default(REGISTRADO)
+  pdfUrl      String?
+  notes       String?
+  createdById String
+  createdBy   User           @relation("ContractCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime       @default(now())
 
   approvalStatus  ApprovalStatus @default(PENDIENTE)
   approvedById    String?
@@ -78,6 +100,16 @@ model Contract {
   approvalComment String?
 
   fixations Fixation[]
+}
+
+model ListOption {
+  id        String   @id @default(cuid())
+  category  String
+  value     String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([category, value])
 }
 
 model Fixation {

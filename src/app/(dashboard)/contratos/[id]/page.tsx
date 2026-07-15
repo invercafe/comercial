@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { canApprove } from "@/lib/permissions";
+import { calculateContractTotals } from "@/lib/contract-calculations";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NewFixationForm } from "@/components/forms/new-fixation-form";
@@ -38,6 +39,7 @@ export default async function ContratoDetailPage({
 
   if (!contract) notFound();
 
+  const isDiferencial = contract.priceType === "DIFERENCIAL";
   const approvedFixations = contract.fixations.filter((f) => f.approvalStatus === "APROBADO");
   const pendingFixations = contract.fixations.filter((f) => f.approvalStatus !== "APROBADO");
 
@@ -46,6 +48,12 @@ export default async function ContratoDetailPage({
     .filter((f) => f.approvalStatus !== "RECHAZADO")
     .reduce((sum, f) => sum + f.fixedQuantity, 0);
   const remaining = contract.quantity - committed;
+
+  const totals = calculateContractTotals({
+    quantity: contract.quantity,
+    kgPerUnit: contract.kgPerUnit,
+    additionalLotsFx: contract.additionalLotsFx,
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -71,32 +79,88 @@ export default async function ContratoDetailPage({
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Card>
           <CardHeader>
-            <CardTitle>Producto</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">{contract.product}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Cantidad total</CardTitle>
+            <CardTitle>Calidad</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-neutral-900">
-            {contract.quantity} {contract.unit}
+            {contract.quality || "—"}
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Fijado / Pendiente</CardTitle>
+            <CardTitle>Cantidad</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-neutral-900">
-            {fixedQuantity} / {remaining} {contract.unit}
+            {contract.quantity} unidades × {contract.kgPerUnit} kg = {totals.totalKg.toLocaleString()} kg
+            <br />
+            <span className="text-neutral-500">
+              ({totals.equiBags70kg.toFixed(1)} sacos de 70kg)
+            </span>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Precio contrato</CardTitle>
+            <CardTitle>Precio</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-neutral-900">
-            {contract.price} {contract.currency}
+            {contract.priceType === "FIJO" ? "Fijo" : "Diferencial"}: {contract.price} usd cents/lb
+            {isDiferencial && contract.futurePosition && (
+              <>
+                <br />
+                <span className="text-neutral-500">vs. NY KC {contract.futurePosition}</span>
+              </>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>{isDiferencial ? "Fijado / Pendiente" : "Empaque"}</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-neutral-900">
+            {isDiferencial
+              ? `${fixedQuantity} / ${remaining} unidades`
+              : contract.packingType || "—"}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Certificación</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-neutral-900">
+            {contract.cert || "—"} {contract.certGroup ? `(${contract.certGroup})` : ""}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Logística</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-neutral-900">
+            {contract.port || "—"}
+            {contract.shippingMonth && (
+              <>
+                {" "}
+                · {contract.shippingMonth}
+                {contract.shippingHalf ? ` (Q${contract.shippingHalf})` : ""}
+              </>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Broker</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-neutral-900">
+            {contract.broker || "—"}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>PSS</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-neutral-900">
+            {contract.pss ? `Sí — ${contract.pssGrams} g` : "No"}
           </CardContent>
         </Card>
       </div>
@@ -112,68 +176,66 @@ export default async function ContratoDetailPage({
         </a>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Fijaciones aprobadas</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {approvedFixations.length === 0 ? (
-              <p className="text-sm text-neutral-400">Sin fijaciones aprobadas</p>
-            ) : (
-              <table className="w-full text-sm">
-                <thead className="text-left text-neutral-500">
-                  <tr>
-                    <th className="pb-2 font-medium">Fecha</th>
-                    <th className="pb-2 font-medium">Cantidad</th>
-                    <th className="pb-2 font-medium">Precio</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {approvedFixations.map((f) => (
-                    <tr key={f.id} className="border-t border-neutral-100">
-                      <td className="py-2 text-neutral-600">
-                        {f.fixedDate.toISOString().slice(0, 10)}
-                      </td>
-                      <td className="py-2 text-neutral-900">
-                        {f.fixedQuantity} {contract.unit}
-                      </td>
-                      <td className="py-2 text-neutral-600">
-                        {f.fixedPrice} {contract.currency}
-                      </td>
+      {isDiferencial && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Fijaciones aprobadas</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {approvedFixations.length === 0 ? (
+                <p className="text-sm text-neutral-400">Sin fijaciones aprobadas</p>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead className="text-left text-neutral-500">
+                    <tr>
+                      <th className="pb-2 font-medium">Fecha</th>
+                      <th className="pb-2 font-medium">Cantidad</th>
+                      <th className="pb-2 font-medium">Precio</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </CardContent>
-        </Card>
+                  </thead>
+                  <tbody>
+                    {approvedFixations.map((f) => (
+                      <tr key={f.id} className="border-t border-neutral-100">
+                        <td className="py-2 text-neutral-600">
+                          {f.fixedDate.toISOString().slice(0, 10)}
+                        </td>
+                        <td className="py-2 text-neutral-900">{f.fixedQuantity} unidades</td>
+                        <td className="py-2 text-neutral-600">{f.fixedPrice} usd cents/lb</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Registrar fijación</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {contract.approvalStatus !== "APROBADO" ? (
-              <p className="text-sm text-neutral-400">
-                El contrato debe estar aprobado antes de registrar fijaciones.
-              </p>
-            ) : remaining <= 1e-6 ? (
-              <p className="text-sm text-neutral-400">
-                El contrato ya está completamente fijado.
-              </p>
-            ) : (
-              <NewFixationForm
-                contractId={contract.id}
-                remaining={remaining}
-                unit={contract.unit}
-              />
-            )}
-          </CardContent>
-        </Card>
-      </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Registrar fijación</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {contract.approvalStatus !== "APROBADO" ? (
+                <p className="text-sm text-neutral-400">
+                  El contrato debe estar aprobado antes de registrar fijaciones.
+                </p>
+              ) : remaining <= 1e-6 ? (
+                <p className="text-sm text-neutral-400">
+                  El contrato ya está completamente fijado.
+                </p>
+              ) : (
+                <NewFixationForm
+                  contractId={contract.id}
+                  remaining={remaining}
+                  unit="unidades"
+                />
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
-      {pendingFixations.length > 0 && (
+      {isDiferencial && pendingFixations.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Fijaciones pendientes / rechazadas</CardTitle>
@@ -195,12 +257,8 @@ export default async function ContratoDetailPage({
                     <td className="py-2 text-neutral-600">
                       {f.fixedDate.toISOString().slice(0, 10)}
                     </td>
-                    <td className="py-2 text-neutral-900">
-                      {f.fixedQuantity} {contract.unit}
-                    </td>
-                    <td className="py-2 text-neutral-600">
-                      {f.fixedPrice} {contract.currency}
-                    </td>
+                    <td className="py-2 text-neutral-900">{f.fixedQuantity} unidades</td>
+                    <td className="py-2 text-neutral-600">{f.fixedPrice} usd cents/lb</td>
                     <td className="py-2">
                       <Badge variant={approvalVariant[f.approvalStatus]}>
                         {f.approvalStatus}

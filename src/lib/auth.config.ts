@@ -11,6 +11,7 @@ export const authConfig: NextAuthConfig = {
       const isLoginPage = request.nextUrl.pathname.startsWith("/login");
       const isUsersPage = request.nextUrl.pathname.startsWith("/usuarios");
       const isAprobacionesPage = request.nextUrl.pathname.startsWith("/aprobaciones");
+      const isListasPage = request.nextUrl.pathname.startsWith("/listas");
 
       if (!isLoggedIn && !isLoginPage) return false;
 
@@ -18,7 +19,7 @@ export const authConfig: NextAuthConfig = {
         return Response.redirect(new URL("/", request.nextUrl));
       }
 
-      if (isUsersPage && auth?.user?.role !== "ADMIN") {
+      if ((isUsersPage || isListasPage) && auth?.user?.role !== "ADMIN") {
         return Response.redirect(new URL("/", request.nextUrl));
       }
 

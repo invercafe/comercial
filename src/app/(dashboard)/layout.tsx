@@ -40,6 +40,11 @@ export default async function DashboardLayout({
                   Usuarios
                 </Link>
               )}
+              {role === "ADMIN" && (
+                <Link href="/listas" className="hover:text-neutral-900">
+                  Listas
+                </Link>
+              )}
             </nav>
           </div>
           <div className="flex items-center gap-3 text-sm text-neutral-600">
