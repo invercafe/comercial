@@ -58,9 +58,14 @@ export default async function ContratosPage({
       kgPerUnit: c.kgPerUnit,
       additionalLotsFx: c.additionalLotsFx,
     });
-    const pendingLots = c.lots.filter(
-      (lot) => !lot.fixations.some((f) => f.approvalStatus === "APROBADO")
-    );
+    const lots = c.lots.map((lot) => ({
+      id: lot.id,
+      lotNumber: lot.lotNumber,
+      type: lot.type,
+      icoLotNumber: lot.icoLotNumber,
+      approvedFixation: lot.fixations.find((f) => f.approvalStatus === "APROBADO") ?? null,
+      pendingFixation: lot.fixations.find((f) => f.approvalStatus === "PENDIENTE") ?? null,
+    }));
     return {
       id: c.id,
       contractDate: c.contractDate.toISOString().slice(0, 10),
@@ -77,11 +82,11 @@ export default async function ContratosPage({
       fixedKg,
       status: c.status,
       approvalStatus: c.approvalStatus,
-      pendingLots,
+      lots,
     };
   });
 
-  const csvRows = rows.map(({ pendingLots, ...r }) => ({
+  const csvRows = rows.map(({ lots, ...r }) => ({
     ...r,
     equiBags70kg: r.equiBags70kg.toFixed(1),
     fixedKg: r.priceType === "DIFERENCIAL" ? r.fixedKg : "",
@@ -193,8 +198,13 @@ export default async function ContratosPage({
                     </Badge>
                   </td>
                 </tr>
-                {r.pendingLots.map((lot) => {
+                {r.lots.map((lot) => {
                   const isAdicional = lot.type === "ADICIONAL";
+                  const estadoLabel = lot.approvedFixation
+                    ? `fijado a ${lot.approvedFixation.fixedPrice}`
+                    : lot.pendingFixation
+                      ? "pendiente de aprobación"
+                      : "por fijar";
                   return (
                     <tr
                       key={lot.id}
@@ -211,8 +221,8 @@ export default async function ContratosPage({
                         )}
                         colSpan={3}
                       >
-                        ↳ Lote #{lot.lotNumber} ({isAdicional ? "Adicional" : "Físico"}) — por
-                        fijar
+                        ↳ Lote #{lot.lotNumber} ({isAdicional ? "Adicional" : "Físico"}) —{" "}
+                        {estadoLabel}
                       </td>
                       <td className="px-4 py-1.5 text-xs text-neutral-500">
                         {isAdicional
@@ -232,7 +242,7 @@ export default async function ContratosPage({
                           href={`/contratos/${r.id}`}
                           className="text-xs text-blue-600 hover:underline"
                         >
-                          Fijar →
+                          {lot.approvedFixation ? "Ver →" : "Fijar →"}
                         </Link>
                       </td>
                     </tr>
