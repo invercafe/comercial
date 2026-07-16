@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { calculateContractTotals } from "@/lib/contract-calculations";
+import { calculateContractTotals, calculateFixationKg } from "@/lib/contract-calculations";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FixationTimelineChart } from "@/components/charts/fixation-timeline-chart";
 import { RankingBarChart } from "@/components/charts/ranking-bar-chart";
@@ -7,7 +7,7 @@ import { RankingBarChart } from "@/components/charts/ranking-bar-chart";
 export default async function DashboardPage() {
   const contracts = await prisma.contract.findMany({
     where: { status: { not: "CANCELADO" }, approvalStatus: { not: "RECHAZADO" } },
-    include: { client: true, fixations: true },
+    include: { client: true, fixations: { include: { lot: true } } },
   });
 
   const totalContratos = contracts.length;
@@ -20,7 +20,7 @@ export default async function DashboardPage() {
       sum +
       c.fixations
         .filter((f) => f.approvalStatus === "APROBADO")
-        .reduce((s, f) => s + f.fixedQuantity * c.kgPerUnit, 0),
+        .reduce((s, f) => s + calculateFixationKg(f, c), 0),
     0
   );
   const porcentajeFijado = volumenTotal > 0 ? (volumenFijado / volumenTotal) * 100 : 0;
@@ -49,7 +49,7 @@ export default async function DashboardPage() {
     for (const f of c.fixations) {
       if (f.approvalStatus !== "APROBADO") continue;
       const month = f.fixedDate.toISOString().slice(0, 7);
-      porMes.set(month, (porMes.get(month) ?? 0) + f.fixedQuantity * c.kgPerUnit);
+      porMes.set(month, (porMes.get(month) ?? 0) + calculateFixationKg(f, c));
     }
   }
   const timeline = [...porMes.entries()]

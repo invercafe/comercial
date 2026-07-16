@@ -29,6 +29,14 @@ const createContractSchema = z
     price: z.coerce.number().positive(),
     futurePosition: z.string().optional(),
     additionalLotsFx: z.coerce.number().optional(),
+    unidadesPorContenedor: z.preprocess(
+      (v) => (v === "" || v === undefined ? undefined : v),
+      z.coerce.number().positive().optional()
+    ),
+    numeroLotesFisicos: z.preprocess(
+      (v) => (v === "" || v === undefined ? undefined : v),
+      z.coerce.number().int().positive().optional()
+    ),
     pss: z.coerce.boolean().optional(),
     pssGrams: z.coerce.number().optional(),
     pdfUrl: z.string().optional(),
@@ -132,6 +140,8 @@ export async function POST(req: Request) {
       price: data.price,
       futurePosition: data.priceType === "DIFERENCIAL" ? data.futurePosition : undefined,
       additionalLotsFx: data.priceType === "DIFERENCIAL" ? data.additionalLotsFx ?? 0 : 0,
+      unidadesPorContenedor:
+        data.priceType === "DIFERENCIAL" ? data.unidadesPorContenedor : undefined,
       pss: data.pss ?? false,
       pssGrams: data.pss ? data.pssGrams : undefined,
       pdfUrl: data.pdfUrl,
@@ -141,6 +151,24 @@ export async function POST(req: Request) {
       createdById: session.user.id,
     },
   });
+
+  if (data.priceType === "DIFERENCIAL" && data.numeroLotesFisicos) {
+    const lots = [];
+    for (let i = 1; i <= data.numeroLotesFisicos; i++) {
+      lots.push({ contractId: contract.id, lotNumber: i, type: "FISICO" });
+    }
+    const additionalCount = Math.round(data.additionalLotsFx ?? 0);
+    for (let i = 1; i <= additionalCount; i++) {
+      lots.push({
+        contractId: contract.id,
+        lotNumber: data.numeroLotesFisicos + i,
+        type: "ADICIONAL",
+      });
+    }
+    if (lots.length > 0) {
+      await prisma.contractLot.createMany({ data: lots });
+    }
+  }
 
   const { totalKg } = calculateContractTotals(data);
 

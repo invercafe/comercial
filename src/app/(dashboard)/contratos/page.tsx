@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { calculateContractTotals } from "@/lib/contract-calculations";
+import { calculateContractTotals, calculateFixationKg } from "@/lib/contract-calculations";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -39,14 +39,14 @@ export default async function ContratosPage({
         lte: params.to ? new Date(params.to) : undefined,
       },
     },
-    include: { client: true, fixations: true },
+    include: { client: true, fixations: { include: { lot: true } } },
     orderBy: { contractDate: "desc" },
   });
 
   const rows = contracts.map((c) => {
-    const fixed = c.fixations
+    const fixedKg = c.fixations
       .filter((f) => f.approvalStatus === "APROBADO")
-      .reduce((sum, f) => sum + f.fixedQuantity, 0);
+      .reduce((sum, f) => sum + calculateFixationKg(f, c), 0);
     const { totalKg } = calculateContractTotals({
       quantity: c.quantity,
       kgPerUnit: c.kgPerUnit,
@@ -59,7 +59,7 @@ export default async function ContratosPage({
       totalKg,
       priceType: c.priceType,
       price: c.price,
-      fixedQuantity: fixed,
+      fixedKg,
       status: c.status,
       approvalStatus: c.approvalStatus,
       contractDate: c.contractDate.toISOString().slice(0, 10),
@@ -146,7 +146,7 @@ export default async function ContratosPage({
                 <td className="px-4 py-2 text-neutral-600">{r.quality || "—"}</td>
                 <td className="px-4 py-2 text-neutral-600">{r.totalKg.toLocaleString()}</td>
                 <td className="px-4 py-2 text-neutral-600">
-                  {r.priceType === "DIFERENCIAL" ? `${r.fixedQuantity} unidades` : "—"}
+                  {r.priceType === "DIFERENCIAL" ? `${r.fixedKg.toLocaleString()} kg` : "—"}
                 </td>
                 <td className="px-4 py-2 text-neutral-600">
                   {r.price} usd cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})

@@ -186,6 +186,98 @@ async function main() {
     },
   });
 
+  // Contrato 4: diferencial con desglose de contenedores/lotes (caso del usuario:
+  // 1100 sacos en 4 contenedores de 275 + 1 lote adicional de futuro).
+  const contrato4 = await prisma.contract.upsert({
+    where: { contractNumber: "PO-2026-0004" },
+    update: {},
+    create: {
+      contractNumber: "PO-2026-0004",
+      clientId: cliente2.id,
+      contractDate: new Date("2026-07-10"),
+      sellerRef: "SR-004",
+      buyerRef: "BR-004",
+      broker: "Ecom Trading",
+      quantity: 1100,
+      kgPerUnit: 70,
+      packingType: "Sacos de fique",
+      quality: "Excelso EP",
+      cert: "Fairtrade",
+      certGroup: "Cooperativa Central",
+      shippingMonth: "Septiembre",
+      shippingHalf: "1",
+      port: "Santa Marta",
+      priceType: "DIFERENCIAL",
+      price: 22,
+      futurePosition: "Dec",
+      additionalLotsFx: 1,
+      unidadesPorContenedor: 275,
+      pss: false,
+      status: "PENDIENTE_FIJACION",
+      approvalStatus: "APROBADO",
+      approvedById: admin.id,
+      approvedAt: new Date("2026-07-10"),
+      createdById: admin.id,
+    },
+  });
+
+  const lotesData = [
+    { lotNumber: 1, type: "FISICO" },
+    { lotNumber: 2, type: "FISICO" },
+    { lotNumber: 3, type: "FISICO" },
+    { lotNumber: 4, type: "FISICO" },
+    { lotNumber: 5, type: "ADICIONAL" },
+  ];
+  const lotes = [];
+  for (const lotData of lotesData) {
+    const lot = await prisma.contractLot.upsert({
+      where: { contractId_lotNumber: { contractId: contrato4.id, lotNumber: lotData.lotNumber } },
+      update: {},
+      create: { contractId: contrato4.id, ...lotData },
+    });
+    lotes.push(lot);
+  }
+
+  // Dos de los cinco lotes ya fijados, para ver el promedio ponderado en acción.
+  await prisma.fixation.upsert({
+    where: { id: "fijacion-lote-1" },
+    update: {},
+    create: {
+      id: "fijacion-lote-1",
+      contractId: contrato4.id,
+      lotId: lotes[0].id,
+      fixedQuantity: 1,
+      fixedPrice: 190,
+      fixedDate: new Date("2026-07-20"),
+      approvalStatus: "APROBADO",
+      approvedById: admin.id,
+      approvedAt: new Date("2026-07-20"),
+      createdById: admin.id,
+    },
+  });
+
+  await prisma.fixation.upsert({
+    where: { id: "fijacion-lote-2" },
+    update: {},
+    create: {
+      id: "fijacion-lote-2",
+      contractId: contrato4.id,
+      lotId: lotes[1].id,
+      fixedQuantity: 1,
+      fixedPrice: 198,
+      fixedDate: new Date("2026-07-22"),
+      approvalStatus: "APROBADO",
+      approvedById: admin.id,
+      approvedAt: new Date("2026-07-22"),
+      createdById: admin.id,
+    },
+  });
+
+  await prisma.contract.update({
+    where: { id: contrato4.id },
+    data: { status: "FIJADO_PARCIAL" },
+  });
+
   console.log("Seed completado.");
   console.log("Usuario admin: admin@empresa.com / admin1234");
   console.log("Usuario vendedor: vendedor@empresa.com / vendedor123");

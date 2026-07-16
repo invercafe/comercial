@@ -78,10 +78,11 @@ model Contract {
   shippingHalf  String?
   port          String?
 
-  priceType        String
-  price            Float
-  futurePosition   String?
-  additionalLotsFx Float?  @default(0)
+  priceType             String
+  price                 Float
+  futurePosition        String?
+  additionalLotsFx      Float?  @default(0)
+  unidadesPorContenedor Float?
 
   pss      Boolean @default(false)
   pssGrams Float?
@@ -100,6 +101,20 @@ model Contract {
   approvalComment String?
 
   fixations Fixation[]
+  lots      ContractLot[]
+}
+
+model ContractLot {
+  id         String   @id @default(cuid())
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id])
+  lotNumber  Int
+  type       String
+  createdAt  DateTime @default(now())
+
+  fixations Fixation[]
+
+  @@unique([contractId, lotNumber])
 }
 
 model ListOption {
@@ -113,16 +128,18 @@ model ListOption {
 }
 
 model Fixation {
-  id            String   @id @default(cuid())
+  id            String       @id @default(cuid())
   contractId    String
-  contract      Contract @relation(fields: [contractId], references: [id])
+  contract      Contract     @relation(fields: [contractId], references: [id])
+  lotId         String?
+  lot           ContractLot? @relation(fields: [lotId], references: [id])
   fixedQuantity Float
   fixedPrice    Float
   fixedDate     DateTime
   notes         String?
   createdById   String
-  createdBy     User     @relation("FixationCreatedBy", fields: [createdById], references: [id])
-  createdAt     DateTime @default(now())
+  createdBy     User         @relation("FixationCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime     @default(now())
 
   approvalStatus  ApprovalStatus @default(PENDIENTE)
   approvedById    String?

@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NewFixationForm } from "@/components/forms/new-fixation-form";
 import { ContractApprovalActions } from "@/components/forms/contract-approval-actions";
 import { FixationApprovalActions } from "@/components/forms/fixation-approval-actions";
+import { LotFixationForm } from "@/components/forms/lot-fixation-form";
 
 const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
   REGISTRADO: "gray",
@@ -34,14 +35,28 @@ export default async function ContratoDetailPage({
 
   const contract = await prisma.contract.findUnique({
     where: { id },
-    include: { client: true, fixations: { orderBy: { fixedDate: "asc" } } },
+    include: {
+      client: true,
+      fixations: { orderBy: { fixedDate: "asc" } },
+      lots: { include: { fixations: true }, orderBy: { lotNumber: "asc" } },
+    },
   });
 
   if (!contract) notFound();
 
   const isDiferencial = contract.priceType === "DIFERENCIAL";
+  const hasLots = contract.lots.length > 0;
   const approvedFixations = contract.fixations.filter((f) => f.approvalStatus === "APROBADO");
   const pendingFixations = contract.fixations.filter((f) => f.approvalStatus !== "APROBADO");
+
+  const lotFixations = contract.lots.flatMap((l) => l.fixations);
+  const approvedLotFixations = lotFixations.filter((f) => f.approvalStatus === "APROBADO");
+  const weightedAverage =
+    approvedLotFixations.length > 0
+      ? approvedLotFixations.reduce((sum, f) => sum + f.fixedPrice, 0) /
+        approvedLotFixations.length
+      : null;
+  const invoiceTotal = weightedAverage !== null ? weightedAverage + contract.price : null;
 
   const fixedQuantity = approvedFixations.reduce((sum, f) => sum + f.fixedQuantity, 0);
   const committed = contract.fixations
@@ -113,11 +128,15 @@ export default async function ContratoDetailPage({
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>{isDiferencial ? "Fijado / Pendiente" : "Empaque"}</CardTitle>
+            <CardTitle>
+              {isDiferencial ? (hasLots ? "Lotes fijados / pendientes" : "Fijado / Pendiente") : "Empaque"}
+            </CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-neutral-900">
             {isDiferencial
-              ? `${fixedQuantity} / ${remaining} unidades`
+              ? hasLots
+                ? `${approvedLotFixations.length} / ${contract.lots.length - approvedLotFixations.length}`
+                : `${fixedQuantity} / ${remaining} unidades`
               : contract.packingType || "—"}
           </CardContent>
         </Card>
@@ -176,7 +195,103 @@ export default async function ContratoDetailPage({
         </a>
       )}
 
-      {isDiferencial && (
+      {isDiferencial && hasLots && (
+        <>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Lotes fijados / pendientes</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm text-neutral-900">
+                {approvedLotFixations.length} / {contract.lots.length - approvedLotFixations.length}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Promedio ponderado</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm text-neutral-900">
+                {weightedAverage !== null ? `${weightedAverage.toFixed(2)} usd cents/lb` : "—"}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Diferencial</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm text-neutral-900">
+                {contract.price} usd cents/lb
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Total factura</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm font-medium text-neutral-900">
+                {invoiceTotal !== null ? `${invoiceTotal.toFixed(2)} usd cents/lb` : "—"}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Lotes</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <table className="w-full text-sm">
+                <thead className="text-left text-neutral-500">
+                  <tr>
+                    <th className="pb-2 font-medium">Lote</th>
+                    <th className="pb-2 font-medium">Tipo</th>
+                    <th className="pb-2 font-medium">Estado</th>
+                    <th className="pb-2 font-medium">Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contract.lots.map((lot) => {
+                    const approved = lot.fixations.find((f) => f.approvalStatus === "APROBADO");
+                    const pending = lot.fixations.find((f) => f.approvalStatus === "PENDIENTE");
+                    return (
+                      <tr key={lot.id} className="border-t border-neutral-100">
+                        <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
+                        <td className="py-2 text-neutral-600">
+                          {lot.type === "FISICO" ? "Físico" : "Adicional"}
+                        </td>
+                        <td className="py-2 text-neutral-600">
+                          {approved ? (
+                            <Badge variant="green">Fijado a {approved.fixedPrice}</Badge>
+                          ) : pending ? (
+                            <Badge variant="yellow">Pendiente de aprobación</Badge>
+                          ) : (
+                            <Badge variant="gray">Sin fijar</Badge>
+                          )}
+                        </td>
+                        <td className="py-2">
+                          {contract.approvalStatus !== "APROBADO" ? (
+                            <span className="text-xs text-neutral-400">
+                              Contrato sin aprobar
+                            </span>
+                          ) : approved ? null : pending ? (
+                            userCanApprove && (
+                              <FixationApprovalActions
+                                contractId={contract.id}
+                                fixationId={pending.id}
+                              />
+                            )
+                          ) : (
+                            <LotFixationForm contractId={contract.id} lotId={lot.id} />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {isDiferencial && !hasLots && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Card>
             <CardHeader>
@@ -235,7 +350,7 @@ export default async function ContratoDetailPage({
         </div>
       )}
 
-      {isDiferencial && pendingFixations.length > 0 && (
+      {isDiferencial && !hasLots && pendingFixations.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Fijaciones pendientes / rechazadas</CardTitle>
