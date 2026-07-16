@@ -9,6 +9,7 @@ import { NewFixationForm } from "@/components/forms/new-fixation-form";
 import { ContractApprovalActions } from "@/components/forms/contract-approval-actions";
 import { FixationApprovalActions } from "@/components/forms/fixation-approval-actions";
 import { LotFixationForm } from "@/components/forms/lot-fixation-form";
+import { IcoLotNumberAssigner } from "@/components/forms/ico-lot-number-assigner";
 
 const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
   REGISTRADO: "gray",
@@ -242,6 +243,7 @@ export default async function ContratoDetailPage({
                   <tr>
                     <th className="pb-2 font-medium">Lote</th>
                     <th className="pb-2 font-medium">Tipo</th>
+                    <th className="pb-2 font-medium">Nº ICO</th>
                     <th className="pb-2 font-medium">Estado</th>
                     <th className="pb-2 font-medium">Acción</th>
                   </tr>
@@ -255,6 +257,17 @@ export default async function ContratoDetailPage({
                         <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
                         <td className="py-2 text-neutral-600">
                           {lot.type === "FISICO" ? "Físico" : "Adicional"}
+                        </td>
+                        <td className="py-2">
+                          {lot.type === "FISICO" ? (
+                            <IcoLotNumberAssigner
+                              contractId={contract.id}
+                              lotId={lot.id}
+                              icoLotNumber={lot.icoLotNumber}
+                            />
+                          ) : (
+                            <span className="text-xs text-neutral-400">No aplica</span>
+                          )}
                         </td>
                         <td className="py-2 text-neutral-600">
                           {approved ? (

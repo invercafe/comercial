@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { calculateContractTotals, calculateFixationKg } from "@/lib/contract-calculations";
@@ -6,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { ExportCsvButton } from "@/components/forms/export-csv-button";
+import { cn } from "@/lib/utils";
 
 const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
   REGISTRADO: "gray",
@@ -39,7 +41,11 @@ export default async function ContratosPage({
         lte: params.to ? new Date(params.to) : undefined,
       },
     },
-    include: { client: true, fixations: { include: { lot: true } } },
+    include: {
+      client: true,
+      fixations: { include: { lot: true } },
+      lots: { include: { fixations: true }, orderBy: { lotNumber: "asc" } },
+    },
     orderBy: { contractDate: "desc" },
   });
 
@@ -47,32 +53,46 @@ export default async function ContratosPage({
     const fixedKg = c.fixations
       .filter((f) => f.approvalStatus === "APROBADO")
       .reduce((sum, f) => sum + calculateFixationKg(f, c), 0);
-    const { totalKg } = calculateContractTotals({
+    const { equiBags70kg } = calculateContractTotals({
       quantity: c.quantity,
       kgPerUnit: c.kgPerUnit,
       additionalLotsFx: c.additionalLotsFx,
     });
+    const pendingLots = c.lots.filter(
+      (lot) => !lot.fixations.some((f) => f.approvalStatus === "APROBADO")
+    );
     return {
+      id: c.id,
+      contractDate: c.contractDate.toISOString().slice(0, 10),
       contractNumber: c.contractNumber,
       client: c.client.name,
       quality: c.quality ?? "",
-      totalKg,
+      quantity: c.quantity,
+      kgPerUnit: c.kgPerUnit,
+      unidadesPorContenedor: c.unidadesPorContenedor,
+      equiBags70kg,
+      shippingMonth: c.shippingMonth ?? "",
       priceType: c.priceType,
       price: c.price,
       fixedKg,
       status: c.status,
       approvalStatus: c.approvalStatus,
-      contractDate: c.contractDate.toISOString().slice(0, 10),
-      id: c.id,
+      pendingLots,
     };
   });
+
+  const csvRows = rows.map(({ pendingLots, ...r }) => ({
+    ...r,
+    equiBags70kg: r.equiBags70kg.toFixed(1),
+    fixedKg: r.priceType === "DIFERENCIAL" ? r.fixedKg : "",
+  }));
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-neutral-900">Contratos</h1>
         <div className="flex gap-2">
-          <ExportCsvButton rows={rows} />
+          <ExportCsvButton rows={csvRows} />
           <Link href="/contratos/nuevo">
             <Button>Nuevo contrato</Button>
           </Link>
@@ -119,50 +139,110 @@ export default async function ContratosPage({
         </Button>
       </form>
 
-      <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
+      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-neutral-500">
             <tr>
+              <th className="px-4 py-2 font-medium">Fecha</th>
               <th className="px-4 py-2 font-medium">Contrato</th>
               <th className="px-4 py-2 font-medium">Cliente</th>
               <th className="px-4 py-2 font-medium">Calidad</th>
-              <th className="px-4 py-2 font-medium">Total kg</th>
+              <th className="px-4 py-2 font-medium">Unidades × kg/u</th>
+              <th className="px-4 py-2 font-medium">Total sacos 70kg</th>
+              <th className="px-4 py-2 font-medium">Mes embarque</th>
+              <th className="px-4 py-2 font-medium">Nº ICO</th>
               <th className="px-4 py-2 font-medium">Fijado</th>
               <th className="px-4 py-2 font-medium">Precio</th>
-              <th className="px-4 py-2 font-medium">Fecha</th>
               <th className="px-4 py-2 font-medium">Estado</th>
               <th className="px-4 py-2 font-medium">Aprobación</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-t border-neutral-100 hover:bg-neutral-50">
-                <td className="px-4 py-2">
-                  <Link href={`/contratos/${r.id}`} className="text-blue-600 hover:underline">
-                    {r.contractNumber}
-                  </Link>
-                </td>
-                <td className="px-4 py-2 text-neutral-900">{r.client}</td>
-                <td className="px-4 py-2 text-neutral-600">{r.quality || "—"}</td>
-                <td className="px-4 py-2 text-neutral-600">{r.totalKg.toLocaleString()}</td>
-                <td className="px-4 py-2 text-neutral-600">
-                  {r.priceType === "DIFERENCIAL" ? `${r.fixedKg.toLocaleString()} kg` : "—"}
-                </td>
-                <td className="px-4 py-2 text-neutral-600">
-                  {r.price} usd cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})
-                </td>
-                <td className="px-4 py-2 text-neutral-600">{r.contractDate}</td>
-                <td className="px-4 py-2">
-                  <Badge variant={statusVariant[r.status]}>{r.status}</Badge>
-                </td>
-                <td className="px-4 py-2">
-                  <Badge variant={approvalVariant[r.approvalStatus]}>{r.approvalStatus}</Badge>
-                </td>
-              </tr>
+              <Fragment key={r.id}>
+                <tr className="border-t border-neutral-100 hover:bg-neutral-50">
+                  <td className="px-4 py-2 text-neutral-600">{r.contractDate}</td>
+                  <td className="px-4 py-2">
+                    <Link
+                      href={`/contratos/${r.id}`}
+                      className="text-blue-600 hover:underline"
+                    >
+                      {r.contractNumber}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-2 text-neutral-900">{r.client}</td>
+                  <td className="px-4 py-2 text-neutral-600">{r.quality || "—"}</td>
+                  <td className="px-4 py-2 text-neutral-600">
+                    {r.quantity} × {r.kgPerUnit} kg
+                  </td>
+                  <td className="px-4 py-2 text-neutral-600">{r.equiBags70kg.toFixed(1)}</td>
+                  <td className="px-4 py-2 text-neutral-600">{r.shippingMonth || "—"}</td>
+                  <td className="px-4 py-2 text-neutral-600">—</td>
+                  <td className="px-4 py-2 text-neutral-600">
+                    {r.priceType === "DIFERENCIAL" ? `${r.fixedKg.toLocaleString()} kg` : "—"}
+                  </td>
+                  <td className="px-4 py-2 text-neutral-600">
+                    {r.price} usd cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})
+                  </td>
+                  <td className="px-4 py-2">
+                    <Badge variant={statusVariant[r.status]}>{r.status}</Badge>
+                  </td>
+                  <td className="px-4 py-2">
+                    <Badge variant={approvalVariant[r.approvalStatus]}>
+                      {r.approvalStatus}
+                    </Badge>
+                  </td>
+                </tr>
+                {r.pendingLots.map((lot) => {
+                  const isAdicional = lot.type === "ADICIONAL";
+                  return (
+                    <tr
+                      key={lot.id}
+                      className={cn(
+                        "border-t border-neutral-50",
+                        isAdicional ? "bg-amber-50/60" : "bg-neutral-50/50"
+                      )}
+                    >
+                      <td className="px-4 py-1.5"></td>
+                      <td
+                        className={cn(
+                          "px-4 py-1.5 pl-8 text-xs",
+                          isAdicional ? "italic text-amber-700" : "text-neutral-500"
+                        )}
+                        colSpan={3}
+                      >
+                        ↳ Lote #{lot.lotNumber} ({isAdicional ? "Adicional" : "Físico"}) — por
+                        fijar
+                      </td>
+                      <td className="px-4 py-1.5 text-xs text-neutral-500">
+                        {isAdicional
+                          ? "—"
+                          : r.unidadesPorContenedor
+                            ? `${r.unidadesPorContenedor} × ${r.kgPerUnit} kg`
+                            : "—"}
+                      </td>
+                      <td className="px-4 py-1.5"></td>
+                      <td className="px-4 py-1.5"></td>
+                      <td className="px-4 py-1.5 font-mono text-xs text-neutral-500">
+                        {isAdicional ? "No aplica" : lot.icoLotNumber || "—"}
+                      </td>
+                      <td className="px-4 py-1.5"></td>
+                      <td className="px-4 py-1.5" colSpan={3}>
+                        <Link
+                          href={`/contratos/${r.id}`}
+                          className="text-xs text-blue-600 hover:underline"
+                        >
+                          Fijar →
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </Fragment>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-6 text-center text-neutral-400">
+                <td colSpan={12} className="px-4 py-6 text-center text-neutral-400">
                   No hay contratos que coincidan con los filtros.
                 </td>
               </tr>

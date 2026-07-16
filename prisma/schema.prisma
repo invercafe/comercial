@@ -112,9 +112,13 @@ model ContractLot {
   type       String
   createdAt  DateTime @default(now())
 
+  icoLotNumber  String?
+  icoCoffeeYear String?
+
   fixations Fixation[]
 
   @@unique([contractId, lotNumber])
+  @@unique([icoCoffeeYear, icoLotNumber])
 }
 
 model ListOption {
