@@ -140,8 +140,7 @@ export async function POST(req: Request) {
       price: data.price,
       futurePosition: data.priceType === "DIFERENCIAL" ? data.futurePosition : undefined,
       additionalLotsFx: data.priceType === "DIFERENCIAL" ? data.additionalLotsFx ?? 0 : 0,
-      unidadesPorContenedor:
-        data.priceType === "DIFERENCIAL" ? data.unidadesPorContenedor : undefined,
+      unidadesPorContenedor: data.unidadesPorContenedor,
       pss: data.pss ?? false,
       pssGrams: data.pss ? data.pssGrams : undefined,
       pdfUrl: data.pdfUrl,
@@ -152,12 +151,15 @@ export async function POST(req: Request) {
     },
   });
 
-  if (data.priceType === "DIFERENCIAL" && data.numeroLotesFisicos) {
+  if (data.numeroLotesFisicos) {
     const lots = [];
     for (let i = 1; i <= data.numeroLotesFisicos; i++) {
       lots.push({ contractId: contract.id, lotNumber: i, type: "FISICO" });
     }
-    const additionalCount = Math.round(data.additionalLotsFx ?? 0);
+    // Los lotes adicionales (solo financieros, sin café físico) solo aplican
+    // cuando el precio es diferencial contra la posición de futuro.
+    const additionalCount =
+      data.priceType === "DIFERENCIAL" ? Math.round(data.additionalLotsFx ?? 0) : 0;
     for (let i = 1; i <= additionalCount; i++) {
       lots.push({
         contractId: contract.id,

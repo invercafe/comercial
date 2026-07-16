@@ -84,8 +84,10 @@ model Contract {
   additionalLotsFx      Float?  @default(0)
   unidadesPorContenedor Float?
 
-  pss      Boolean @default(false)
-  pssGrams Float?
+  pss               Boolean   @default(false)
+  pssGrams          Float?
+  pssSentDate       DateTime?
+  pssApprovalStatus String?
 
   status      ContractStatus @default(REGISTRADO)
   pdfUrl      String?

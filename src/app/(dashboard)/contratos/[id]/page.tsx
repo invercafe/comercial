@@ -196,42 +196,45 @@ export default async function ContratoDetailPage({
         </a>
       )}
 
-      {isDiferencial && hasLots && (
+      {hasLots && (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Lotes fijados / pendientes</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm text-neutral-900">
-                {approvedLotFixations.length} / {contract.lots.length - approvedLotFixations.length}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Promedio ponderado</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm text-neutral-900">
-                {weightedAverage !== null ? `${weightedAverage.toFixed(2)} usd cents/lb` : "—"}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Diferencial</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm text-neutral-900">
-                {contract.price} usd cents/lb
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Total factura</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm font-medium text-neutral-900">
-                {invoiceTotal !== null ? `${invoiceTotal.toFixed(2)} usd cents/lb` : "—"}
-              </CardContent>
-            </Card>
-          </div>
+          {isDiferencial && (
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Lotes fijados / pendientes</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm text-neutral-900">
+                  {approvedLotFixations.length} /{" "}
+                  {contract.lots.length - approvedLotFixations.length}
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Promedio ponderado</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm text-neutral-900">
+                  {weightedAverage !== null ? `${weightedAverage.toFixed(2)} usd cents/lb` : "—"}
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Diferencial</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm text-neutral-900">
+                  {contract.price} usd cents/lb
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Total factura</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm font-medium text-neutral-900">
+                  {invoiceTotal !== null ? `${invoiceTotal.toFixed(2)} usd cents/lb` : "—"}
+                </CardContent>
+              </Card>
+            </div>
+          )}
 
           <Card>
             <CardHeader>
@@ -244,8 +247,8 @@ export default async function ContratoDetailPage({
                     <th className="pb-2 font-medium">Lote</th>
                     <th className="pb-2 font-medium">Tipo</th>
                     <th className="pb-2 font-medium">Nº ICO</th>
-                    <th className="pb-2 font-medium">Estado</th>
-                    <th className="pb-2 font-medium">Acción</th>
+                    {isDiferencial && <th className="pb-2 font-medium">Estado</th>}
+                    {isDiferencial && <th className="pb-2 font-medium">Acción</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -269,31 +272,35 @@ export default async function ContratoDetailPage({
                             <span className="text-xs text-neutral-400">No aplica</span>
                           )}
                         </td>
-                        <td className="py-2 text-neutral-600">
-                          {approved ? (
-                            <Badge variant="green">Fijado a {approved.fixedPrice}</Badge>
-                          ) : pending ? (
-                            <Badge variant="yellow">Pendiente de aprobación</Badge>
-                          ) : (
-                            <Badge variant="gray">Sin fijar</Badge>
-                          )}
-                        </td>
-                        <td className="py-2">
-                          {contract.approvalStatus !== "APROBADO" ? (
-                            <span className="text-xs text-neutral-400">
-                              Contrato sin aprobar
-                            </span>
-                          ) : approved ? null : pending ? (
-                            userCanApprove && (
-                              <FixationApprovalActions
-                                contractId={contract.id}
-                                fixationId={pending.id}
-                              />
-                            )
-                          ) : (
-                            <LotFixationForm contractId={contract.id} lotId={lot.id} />
-                          )}
-                        </td>
+                        {isDiferencial && (
+                          <td className="py-2 text-neutral-600">
+                            {approved ? (
+                              <Badge variant="green">Fijado a {approved.fixedPrice}</Badge>
+                            ) : pending ? (
+                              <Badge variant="yellow">Pendiente de aprobación</Badge>
+                            ) : (
+                              <Badge variant="gray">Sin fijar</Badge>
+                            )}
+                          </td>
+                        )}
+                        {isDiferencial && (
+                          <td className="py-2">
+                            {contract.approvalStatus !== "APROBADO" ? (
+                              <span className="text-xs text-neutral-400">
+                                Contrato sin aprobar
+                              </span>
+                            ) : approved ? null : pending ? (
+                              userCanApprove && (
+                                <FixationApprovalActions
+                                  contractId={contract.id}
+                                  fixationId={pending.id}
+                                />
+                              )
+                            ) : (
+                              <LotFixationForm contractId={contract.id} lotId={lot.id} />
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

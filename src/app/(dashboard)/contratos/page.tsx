@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { ExportCsvButton } from "@/components/forms/export-csv-button";
+import { PssTracker } from "@/components/forms/pss-tracker";
 import { cn } from "@/lib/utils";
 
 const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
@@ -80,6 +81,9 @@ export default async function ContratosPage({
       priceType: c.priceType,
       price: c.price,
       fixedKg,
+      pss: c.pss,
+      pssSentDate: c.pssSentDate ? c.pssSentDate.toISOString().slice(0, 10) : null,
+      pssApprovalStatus: c.pssApprovalStatus,
       status: c.status,
       approvalStatus: c.approvalStatus,
       lots,
@@ -156,7 +160,7 @@ export default async function ContratosPage({
               <th className="px-4 py-2 font-medium">Total sacos 70kg</th>
               <th className="px-4 py-2 font-medium">Mes embarque</th>
               <th className="px-4 py-2 font-medium">Nº ICO</th>
-              <th className="px-4 py-2 font-medium">Fijado</th>
+              <th className="px-4 py-2 font-medium">PSS</th>
               <th className="px-4 py-2 font-medium">Precio</th>
               <th className="px-4 py-2 font-medium">Estado</th>
               <th className="px-4 py-2 font-medium">Aprobación</th>
@@ -184,10 +188,18 @@ export default async function ContratosPage({
                   <td className="px-4 py-2 text-neutral-600">{r.shippingMonth || "—"}</td>
                   <td className="px-4 py-2 text-neutral-600">—</td>
                   <td className="px-4 py-2 text-neutral-600">
-                    {r.priceType === "DIFERENCIAL" ? `${r.fixedKg.toLocaleString()} kg` : "—"}
+                    {r.pss ? (
+                      <PssTracker
+                        contractId={r.id}
+                        pssSentDate={r.pssSentDate}
+                        pssApprovalStatus={r.pssApprovalStatus}
+                      />
+                    ) : (
+                      "No aplica"
+                    )}
                   </td>
                   <td className="px-4 py-2 text-neutral-600">
-                    {r.price} usd cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})
+                    {r.price} cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})
                   </td>
                   <td className="px-4 py-2">
                     <Badge variant={statusVariant[r.status]}>{r.status}</Badge>
@@ -200,24 +212,47 @@ export default async function ContratosPage({
                 </tr>
                 {r.lots.map((lot) => {
                   const isAdicional = lot.type === "ADICIONAL";
-                  const estadoLabel = lot.approvedFixation
-                    ? `fijado a ${lot.approvedFixation.fixedPrice}`
-                    : lot.pendingFixation
-                      ? "pendiente de aprobación"
-                      : "por fijar";
+                  const isDiferencial = r.priceType === "DIFERENCIAL";
+                  const estadoLabel = !isDiferencial
+                    ? "precio fijo"
+                    : lot.approvedFixation
+                      ? `fijado a ${lot.approvedFixation.fixedPrice}`
+                      : lot.pendingFixation
+                        ? "pendiente de aprobación"
+                        : "por fijar";
+
+                  const rowTone = !isDiferencial
+                    ? "green"
+                    : lot.approvedFixation
+                      ? "green"
+                      : lot.pendingFixation
+                        ? "amber"
+                        : isAdicional
+                          ? "purple"
+                          : "red";
+                  const rowToneClass = {
+                    green: "bg-green-50/60",
+                    red: "bg-red-50/60",
+                    amber: "bg-amber-50/60",
+                    purple: "bg-purple-50/60",
+                    neutral: "bg-neutral-50/50",
+                  }[rowTone];
+                  const labelToneClass = {
+                    green: "text-green-700",
+                    red: "text-red-700",
+                    amber: "text-amber-700",
+                    purple: "text-purple-700",
+                    neutral: "text-neutral-500",
+                  }[rowTone];
+
                   return (
-                    <tr
-                      key={lot.id}
-                      className={cn(
-                        "border-t border-neutral-50",
-                        isAdicional ? "bg-amber-50/60" : "bg-neutral-50/50"
-                      )}
-                    >
+                    <tr key={lot.id} className={cn("border-t border-neutral-50", rowToneClass)}>
                       <td className="px-4 py-1.5"></td>
                       <td
                         className={cn(
                           "px-4 py-1.5 pl-8 text-xs",
-                          isAdicional ? "italic text-amber-700" : "text-neutral-500"
+                          labelToneClass,
+                          isAdicional && "italic"
                         )}
                         colSpan={3}
                       >
@@ -240,9 +275,16 @@ export default async function ContratosPage({
                       <td className="px-4 py-1.5" colSpan={3}>
                         <Link
                           href={`/contratos/${r.id}`}
-                          className="text-xs text-blue-600 hover:underline"
+                          className={cn(
+                            "text-xs hover:underline",
+                            rowTone === "red"
+                              ? "text-red-600"
+                              : rowTone === "purple"
+                                ? "text-purple-600"
+                                : "text-blue-600"
+                          )}
                         >
-                          {lot.approvedFixation ? "Ver →" : "Fijar →"}
+                          {!isDiferencial || lot.approvedFixation ? "Ver →" : "Fijar →"}
                         </Link>
                       </td>
                     </tr>

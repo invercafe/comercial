@@ -372,51 +372,50 @@ export function NewContractForm({
               </div>
             )}
 
-            {form.priceType === "DIFERENCIAL" && (
-              <div className="rounded-md border border-neutral-200 p-3">
-                <p className="mb-3 text-xs text-neutral-500">
-                  Opcional: si este contrato se embarca en varios contenedores y quieres que cada
-                  uno se pueda fijar de forma independiente, indica las unidades por contenedor.
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Unidades por contenedor</Label>
+            <div className="rounded-md border border-neutral-200 p-3">
+              <p className="mb-3 text-xs text-neutral-500">
+                Opcional: si este contrato se embarca en varios contenedores y quieres ver cada
+                uno como su propio renglón (con su número ICO, y si es diferencial, su propia
+                fijación), indica las unidades por contenedor.
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Unidades por contenedor</Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={form.unidadesPorContenedor}
+                    onChange={(e) => update("unidadesPorContenedor", e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Número de lotes físicos</Label>
+                  <div className="flex gap-2">
                     <Input
                       type="number"
-                      step="any"
-                      value={form.unidadesPorContenedor}
-                      onChange={(e) => update("unidadesPorContenedor", e.target.value)}
+                      step="1"
+                      value={form.numeroLotesFisicos}
+                      onChange={(e) => update("numeroLotesFisicos", e.target.value)}
                     />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Número de lotes físicos</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        type="number"
-                        step="1"
-                        value={form.numeroLotesFisicos}
-                        onChange={(e) => update("numeroLotesFisicos", e.target.value)}
-                      />
-                      {suggestedContainerCount !== null && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            update(
-                              "numeroLotesFisicos",
-                              String(Math.round(suggestedContainerCount))
-                            )
-                          }
-                        >
-                          Usar {suggestedContainerCount.toFixed(1)}
-                        </Button>
-                      )}
-                    </div>
+                    {suggestedContainerCount !== null && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          update(
+                            "numeroLotesFisicos",
+                            String(Math.round(suggestedContainerCount))
+                          )
+                        }
+                      >
+                        Usar {suggestedContainerCount.toFixed(1)}
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
-            )}
+            </div>
           </section>
 
           <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">

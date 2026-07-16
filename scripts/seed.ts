@@ -78,7 +78,8 @@ async function main() {
     },
   });
 
-  // Contrato 1: precio diferencial, aprobado, con una fijación parcial aprobada.
+  // Contrato 1: precio diferencial, aprobado, con desglose de contenedores/lotes
+  // (500 sacos en 2 contenedores de 250) y un lote ya fijado.
   const contrato1 = await prisma.contract.upsert({
     where: { contractNumber: "PO-2026-0001" },
     update: {},
@@ -103,6 +104,7 @@ async function main() {
       price: 25,
       futurePosition: "Sep",
       additionalLotsFx: 0,
+      unidadesPorContenedor: 250,
       pss: false,
       status: "PENDIENTE_FIJACION",
       approvalStatus: "APROBADO",
@@ -112,13 +114,24 @@ async function main() {
     },
   });
 
+  const lotesContrato1 = [];
+  for (const lotNumber of [1, 2]) {
+    const lot = await prisma.contractLot.upsert({
+      where: { contractId_lotNumber: { contractId: contrato1.id, lotNumber } },
+      update: {},
+      create: { contractId: contrato1.id, lotNumber, type: "FISICO" },
+    });
+    lotesContrato1.push(lot);
+  }
+
   await prisma.fixation.upsert({
     where: { id: "fijacion-demo-1" },
     update: {},
     create: {
       id: "fijacion-demo-1",
       contractId: contrato1.id,
-      fixedQuantity: 200,
+      lotId: lotesContrato1[0].id,
+      fixedQuantity: 1,
       fixedPrice: 195,
       fixedDate: new Date("2026-06-15"),
       approvalStatus: "APROBADO",
@@ -133,8 +146,9 @@ async function main() {
     data: { status: "FIJADO_PARCIAL" },
   });
 
-  // Contrato 2: precio fijo, aprobado (no requiere fijaciones).
-  await prisma.contract.upsert({
+  // Contrato 2: precio fijo, aprobado (no requiere fijaciones), pero igual
+  // con desglose de contenedores/lotes para trazabilidad física (2 de 150).
+  const contrato2 = await prisma.contract.upsert({
     where: { contractNumber: "PO-2026-0002" },
     update: {},
     create: {
@@ -146,6 +160,7 @@ async function main() {
       broker: "Olam",
       quantity: 300,
       kgPerUnit: 69,
+      unidadesPorContenedor: 150,
       packingType: "Jute bags",
       additionalPacking: "GrainPro / hermético",
       quality: "Extra",
@@ -158,6 +173,7 @@ async function main() {
       price: 210,
       pss: true,
       pssGrams: 300,
+      pssSentDate: new Date("2026-06-05"),
       status: "FIJADO",
       approvalStatus: "APROBADO",
       approvedById: admin.id,
@@ -166,8 +182,17 @@ async function main() {
     },
   });
 
-  // Contrato 3: pendiente de aprobación (para probar la cola de aprobaciones).
-  await prisma.contract.upsert({
+  for (const lotNumber of [1, 2]) {
+    await prisma.contractLot.upsert({
+      where: { contractId_lotNumber: { contractId: contrato2.id, lotNumber } },
+      update: {},
+      create: { contractId: contrato2.id, lotNumber, type: "FISICO" },
+    });
+  }
+
+  // Contrato 3: pendiente de aprobación (para probar la cola de aprobaciones),
+  // ya con su desglose de contenedores/lotes (250 sacos en 2 de 125).
+  const contrato3 = await prisma.contract.upsert({
     where: { contractNumber: "PO-2026-0003" },
     update: {},
     create: {
@@ -176,6 +201,7 @@ async function main() {
       contractDate: new Date("2026-07-01"),
       quantity: 250,
       kgPerUnit: 70,
+      unidadesPorContenedor: 125,
       quality: "UGQ",
       priceType: "DIFERENCIAL",
       price: 20,
@@ -185,6 +211,14 @@ async function main() {
       createdById: admin.id,
     },
   });
+
+  for (const lotNumber of [1, 2]) {
+    await prisma.contractLot.upsert({
+      where: { contractId_lotNumber: { contractId: contrato3.id, lotNumber } },
+      update: {},
+      create: { contractId: contrato3.id, lotNumber, type: "FISICO" },
+    });
+  }
 
   // Contrato 4: diferencial con desglose de contenedores/lotes (caso del usuario:
   // 1100 sacos en 4 contenedores de 275 + 1 lote adicional de futuro).
