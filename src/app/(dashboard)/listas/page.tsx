@@ -1,12 +1,19 @@
 import { prisma } from "@/lib/prisma";
 import { LIST_CATEGORIES } from "@/lib/list-categories";
 import { ListCategoryManager } from "@/components/forms/list-category-manager";
+import { ClientListManager } from "@/components/forms/client-list-manager";
 
 export default async function ListasPage() {
-  const options = await prisma.listOption.findMany({
-    where: { active: true },
-    orderBy: { value: "asc" },
-  });
+  const [options, clients] = await Promise.all([
+    prisma.listOption.findMany({
+      where: { active: true },
+      orderBy: { value: "asc" },
+    }),
+    prisma.client.findMany({
+      orderBy: { name: "asc" },
+      include: { _count: { select: { contracts: true } } },
+    }),
+  ]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -19,6 +26,14 @@ export default async function ListasPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <ClientListManager
+          clients={clients.map((c) => ({
+            id: c.id,
+            name: c.name,
+            contact: c.contact ?? "",
+            contractCount: c._count.contracts,
+          }))}
+        />
         {LIST_CATEGORIES.map(({ category, label }) => (
           <ListCategoryManager
             key={category}

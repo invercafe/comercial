@@ -14,6 +14,7 @@ import { NewFixationForm } from "@/components/forms/new-fixation-form";
 import { ContractApprovalActions } from "@/components/forms/contract-approval-actions";
 import { FixationApprovalActions } from "@/components/forms/fixation-approval-actions";
 import { LotFixationForm } from "@/components/forms/lot-fixation-form";
+import { EditFixationForm } from "@/components/forms/edit-fixation-form";
 import { IcoLotNumberAssigner } from "@/components/forms/ico-lot-number-assigner";
 
 const approvalVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
@@ -43,7 +44,13 @@ export default async function ContratoDetailPage({
     include: {
       client: true,
       fixations: { orderBy: { fixedDate: "asc" } },
-      lots: { include: { fixations: true }, orderBy: { lotNumber: "asc" } },
+      lots: {
+        include: {
+          fixations: true,
+          pssShipments: { orderBy: { createdAt: "asc" } },
+        },
+        orderBy: { lotNumber: "asc" },
+      },
     },
   });
 
@@ -86,13 +93,19 @@ export default async function ContratoDetailPage({
           </h1>
           <p className="text-sm text-neutral-500">{contract.client.name}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Badge variant={approvalVariant[contract.approvalStatus]}>
             {contract.approvalStatus}
           </Badge>
           <Badge variant={displayContractStatus(contract.status).variant}>
             {displayContractStatus(contract.status).label}
           </Badge>
+          <Link
+            href={`/contratos/${contract.id}/editar`}
+            className="text-sm text-blue-600 hover:underline"
+          >
+            Editar
+          </Link>
         </div>
       </div>
 
@@ -151,7 +164,7 @@ export default async function ContratoDetailPage({
         </Card>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         <Card>
           <CardHeader>
             <CardTitle>Certificación</CardTitle>
@@ -162,17 +175,26 @@ export default async function ContratoDetailPage({
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Logística</CardTitle>
+            <CardTitle>Puerto de embarque</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-neutral-900">
             {contract.port || "—"}
-            {contract.shippingMonth && (
-              <>
-                {" "}
-                · {contract.shippingMonth}
-                {contract.shippingHalf ? ` (Q${contract.shippingHalf})` : ""}
-              </>
-            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Mes de embarque</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-neutral-900">
+            {contract.shippingMonth
+              ? `${contract.shippingMonth} (${
+                  contract.shippingHalf === "1"
+                    ? "1H"
+                    : contract.shippingHalf === "2"
+                      ? "2H"
+                      : "Full"
+                })`
+              : "—"}
           </CardContent>
         </Card>
         <Card>
@@ -215,16 +237,7 @@ export default async function ContratoDetailPage({
       {hasLots && (
         <>
           {isDiferencial && (
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Lotes fijados / pendientes</CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm text-neutral-900">
-                  {approvedLotFixations.length} /{" "}
-                  {contract.lots.length - approvedLotFixations.length}
-                </CardContent>
-              </Card>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader>
                   <CardTitle>Promedio ponderado</CardTitle>
@@ -305,9 +318,15 @@ export default async function ContratoDetailPage({
                         {isDiferencial && (
                           <td className="py-2 text-neutral-600">
                             {approved ? (
-                              <Badge variant="green">Fijado a {approved.fixedPrice.toFixed(2)}</Badge>
+                              <Badge variant="green">
+                                Fijado a {approved.fixedPrice.toFixed(2)} (
+                                {approved.fixedDate.toISOString().slice(0, 10)})
+                              </Badge>
                             ) : pending ? (
-                              <Badge variant="yellow">Pendiente de aprobación</Badge>
+                              <Badge variant="yellow">
+                                Pendiente a {pending.fixedPrice.toFixed(2)} (
+                                {pending.fixedDate.toISOString().slice(0, 10)})
+                              </Badge>
                             ) : (
                               <Badge variant="gray">Sin fijar</Badge>
                             )}
@@ -319,13 +338,28 @@ export default async function ContratoDetailPage({
                               <span className="text-xs text-neutral-400">
                                 Contrato sin aprobar
                               </span>
-                            ) : approved ? null : pending ? (
-                              userCanApprove && (
-                                <FixationApprovalActions
+                            ) : approved ? (
+                              <EditFixationForm
+                                contractId={contract.id}
+                                fixationId={approved.id}
+                                fixedPrice={approved.fixedPrice}
+                                fixedDate={approved.fixedDate.toISOString().slice(0, 10)}
+                              />
+                            ) : pending ? (
+                              <div className="flex items-center gap-2">
+                                {userCanApprove && (
+                                  <FixationApprovalActions
+                                    contractId={contract.id}
+                                    fixationId={pending.id}
+                                  />
+                                )}
+                                <EditFixationForm
                                   contractId={contract.id}
                                   fixationId={pending.id}
+                                  fixedPrice={pending.fixedPrice}
+                                  fixedDate={pending.fixedDate.toISOString().slice(0, 10)}
                                 />
-                              )
+                              </div>
                             ) : (
                               <LotFixationForm contractId={contract.id} lotId={lot.id} />
                             )}
@@ -357,6 +391,7 @@ export default async function ContratoDetailPage({
                       <th className="pb-2 font-medium">Fecha</th>
                       <th className="pb-2 font-medium">Cantidad</th>
                       <th className="pb-2 font-medium">Precio</th>
+                      <th className="pb-2 font-medium"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -367,6 +402,14 @@ export default async function ContratoDetailPage({
                         </td>
                         <td className="py-2 text-neutral-900">{f.fixedQuantity} unidades</td>
                         <td className="py-2 text-neutral-600">{f.fixedPrice.toFixed(2)} usd cents/lb</td>
+                        <td className="py-2">
+                          <EditFixationForm
+                            contractId={contract.id}
+                            fixationId={f.id}
+                            fixedPrice={f.fixedPrice}
+                            fixedDate={f.fixedDate.toISOString().slice(0, 10)}
+                          />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -413,7 +456,7 @@ export default async function ContratoDetailPage({
                   <th className="pb-2 font-medium">Cantidad</th>
                   <th className="pb-2 font-medium">Precio</th>
                   <th className="pb-2 font-medium">Estado</th>
-                  {userCanApprove && <th className="pb-2 font-medium"></th>}
+                  <th className="pb-2 font-medium"></th>
                 </tr>
               </thead>
               <tbody>
@@ -423,22 +466,30 @@ export default async function ContratoDetailPage({
                       {f.fixedDate.toISOString().slice(0, 10)}
                     </td>
                     <td className="py-2 text-neutral-900">{f.fixedQuantity} unidades</td>
-                    <td className="py-2 text-neutral-600">{f.fixedPrice} usd cents/lb</td>
+                    <td className="py-2 text-neutral-600">{f.fixedPrice.toFixed(2)} usd cents/lb</td>
                     <td className="py-2">
                       <Badge variant={approvalVariant[f.approvalStatus]}>
                         {f.approvalStatus}
                       </Badge>
                     </td>
-                    {userCanApprove && (
-                      <td className="py-2">
-                        {f.approvalStatus === "PENDIENTE" && (
-                          <FixationApprovalActions
+                    <td className="py-2">
+                      {f.approvalStatus === "PENDIENTE" && (
+                        <div className="flex items-center gap-2">
+                          {userCanApprove && (
+                            <FixationApprovalActions
+                              contractId={contract.id}
+                              fixationId={f.id}
+                            />
+                          )}
+                          <EditFixationForm
                             contractId={contract.id}
                             fixationId={f.id}
+                            fixedPrice={f.fixedPrice}
+                            fixedDate={f.fixedDate.toISOString().slice(0, 10)}
                           />
-                        )}
-                      </td>
-                    )}
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

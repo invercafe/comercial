@@ -115,15 +115,22 @@ model ContractLot {
   icoLotNumber  String?
   icoCoffeeYear String?
 
-  pssSentDate       DateTime?
-  pssDhlTracking    String?
-  pssApprovalStatus String?
-  pssApprovalDate   DateTime?
-
-  fixations Fixation[]
+  fixations    Fixation[]
+  pssShipments PssShipment[]
 
   @@unique([contractId, lotNumber])
   @@unique([icoCoffeeYear, icoLotNumber])
+}
+
+model PssShipment {
+  id             String       @id @default(cuid())
+  lotId          String
+  lot            ContractLot  @relation(fields: [lotId], references: [id])
+  sentDate       DateTime
+  dhlTracking    String?
+  approvalStatus String?
+  approvalDate   DateTime?
+  createdAt      DateTime     @default(now())
 }
 
 model ListOption {

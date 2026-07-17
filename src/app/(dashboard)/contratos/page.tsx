@@ -34,12 +34,24 @@ export default async function ContratosPage({
 }) {
   const params = await searchParams;
   const clients = await prisma.client.findMany({ orderBy: { name: "asc" } });
+  const shippingMonths = await prisma.listOption.findMany({
+    where: { category: "SHIPPING_MONTH", active: true },
+    orderBy: { value: "asc" },
+  });
+
+  const statusFilter =
+    params.status === "FIJADO"
+      ? "FIJADO"
+      : params.status === "PENDIENTE"
+        ? { not: "FIJADO" }
+        : undefined;
 
   const contracts = await prisma.contract.findMany({
     where: {
       clientId: params.clientId || undefined,
       quality: params.quality ? { contains: params.quality } : undefined,
-      status: (params.status as never) || undefined,
+      status: statusFilter as never,
+      shippingMonth: params.shippingMonth || undefined,
       contractDate: {
         gte: params.from ? new Date(params.from) : undefined,
         lte: params.to ? new Date(params.to) : undefined,
@@ -48,7 +60,13 @@ export default async function ContratosPage({
     include: {
       client: true,
       fixations: { include: { lot: true } },
-      lots: { include: { fixations: true }, orderBy: { lotNumber: "asc" } },
+      lots: {
+        include: {
+          fixations: true,
+          pssShipments: { orderBy: { createdAt: "asc" } },
+        },
+        orderBy: { lotNumber: "asc" },
+      },
     },
     orderBy: { contractDate: "desc" },
   });
@@ -132,11 +150,19 @@ export default async function ContratosPage({
           <label className="text-xs text-neutral-500">Estado</label>
           <Select name="status" defaultValue={params.status ?? ""} className="w-44">
             <option value="">Todos</option>
-            <option value="REGISTRADO">Registrado</option>
-            <option value="PENDIENTE_FIJACION">Pendiente fijación</option>
-            <option value="FIJADO_PARCIAL">Fijado parcial</option>
-            <option value="FIJADO">Fijado</option>
-            <option value="CANCELADO">Cancelado</option>
+            <option value="FIJADO">Fijados</option>
+            <option value="PENDIENTE">Pendientes por fijar</option>
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-xs text-neutral-500">Mes embarque</label>
+          <Select name="shippingMonth" defaultValue={params.shippingMonth ?? ""} className="w-40">
+            <option value="">Todos</option>
+            {shippingMonths.map((m) => (
+              <option key={m.id} value={m.value}>
+                {m.value}
+              </option>
+            ))}
           </Select>
         </div>
         <div className="flex flex-col gap-1">
@@ -214,9 +240,9 @@ export default async function ContratosPage({
                   const estadoLabel = !isDiferencial
                     ? "precio fijo"
                     : lot.approvedFixation
-                      ? `fixed @ ${lot.approvedFixation.fixedPrice.toFixed(2)}`
+                      ? `fixed @ ${lot.approvedFixation.fixedPrice.toFixed(2)} (${lot.approvedFixation.fixedDate.toISOString().slice(0, 10)})`
                       : lot.pendingFixation
-                        ? "pendiente de aprobación"
+                        ? `pendiente de aprobación a ${lot.pendingFixation.fixedPrice.toFixed(2)} (${lot.pendingFixation.fixedDate.toISOString().slice(0, 10)})`
                         : "por fijar";
 
                   const rowTone = !isDiferencial

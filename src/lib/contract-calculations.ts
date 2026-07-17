@@ -35,27 +35,41 @@ export function calculateFixationKg(
   return fixation.fixedQuantity * contract.kgPerUnit;
 }
 
+type PssLot = {
+  type: string;
+  pssShipments: { approvalStatus: string | null }[];
+};
+
+/** Most recent shipment attempt for a lot; each rejected attempt allows a new one. */
+function latestPssShipment(lot: PssLot) {
+  return lot.pssShipments.length > 0 ? lot.pssShipments[lot.pssShipments.length - 1] : null;
+}
+
 /**
  * Rolls up per-lot PSS (preshipment sample) tracking into a single read-only
  * status, in priority order: rejected > awaiting approval > awaiting shipment
  * > approved > not applicable. Whether PSS applies at all comes from the
  * contract (pssRequired); only its physical (FISICO) lots are considered.
+ * Each lot's status is driven by its latest shipment attempt — pssShipments
+ * must be ordered oldest-first so the last entry is the most recent one.
  */
-export function summarizePssStatus(
-  pssRequired: boolean,
-  lots: { type: string; pssSentDate: Date | null; pssApprovalStatus: string | null }[]
-) {
+export function summarizePssStatus(pssRequired: boolean, lots: PssLot[]) {
   if (!pssRequired) return { label: "No aplica", tone: "neutral" as const };
   const fisicoLots = lots.filter((l) => l.type === "FISICO");
   if (fisicoLots.length === 0) return { label: "No aplica", tone: "neutral" as const };
 
-  if (fisicoLots.some((l) => l.pssApprovalStatus === "RECHAZADO")) {
+  if (fisicoLots.some((l) => latestPssShipment(l)?.approvalStatus === "RECHAZADO")) {
     return { label: "Rechazada", tone: "red" as const };
   }
-  if (fisicoLots.some((l) => l.pssSentDate && !l.pssApprovalStatus)) {
+  if (
+    fisicoLots.some((l) => {
+      const latest = latestPssShipment(l);
+      return latest !== null && !latest.approvalStatus;
+    })
+  ) {
     return { label: "Pendiente aprobación", tone: "amber" as const };
   }
-  if (fisicoLots.some((l) => !l.pssSentDate)) {
+  if (fisicoLots.some((l) => latestPssShipment(l) === null)) {
     return { label: "Por enviar", tone: "amber" as const };
   }
   return { label: "Aprobada", tone: "green" as const };

@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { notifyInternalTeam } from "@/lib/notifications";
+import { recomputeContractStatus } from "@/lib/contracts";
+
+const updateFixationSchema = z.object({
+  fixedPrice: z.coerce.number().positive(),
+  fixedDate: z.string().min(1),
+});
+
+export async function PATCH(
+  req: Request,
+  { params }: { params: Promise<{ id: string; fixationId: string }> }
+) {
+  const session = await auth();
+  if (!session) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  const { id, fixationId } = await params;
+  const body = await req.json();
+  const parsed = updateFixationSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const fixation = await prisma.fixation.findUnique({
+    where: { id: fixationId },
+    include: { contract: true },
+  });
+  if (!fixation || fixation.contractId !== id) {
+    return NextResponse.json({ error: "Fijación no encontrada" }, { status: 404 });
+  }
+  if (fixation.approvalStatus === "RECHAZADO") {
+    return NextResponse.json(
+      { error: "Esta fijación fue rechazada; registra una nueva en su lugar" },
+      { status: 400 }
+    );
+  }
+
+  await prisma.fixation.update({
+    where: { id: fixationId },
+    data: {
+      fixedPrice: parsed.data.fixedPrice,
+      fixedDate: new Date(parsed.data.fixedDate),
+      approvalStatus: "PENDIENTE",
+      approvedById: null,
+      approvedAt: null,
+      approvalComment: null,
+    },
+  });
+
+  await recomputeContractStatus(id);
+
+  await notifyInternalTeam(
+    `Fijación editada, pendiente de aprobación: ${fixation.contract.contractNumber}`,
+    `Se editó una fijación a ${parsed.data.fixedPrice} usd cents/lb sobre el contrato ${fixation.contract.contractNumber} y quedó pendiente de aprobación nuevamente.`
+  );
+
+  return NextResponse.json({ ok: true });
+}

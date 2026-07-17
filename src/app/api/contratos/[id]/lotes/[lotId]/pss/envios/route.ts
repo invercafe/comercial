@@ -3,13 +3,11 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const pssSchema = z.object({
-  pssSentDate: z.string().min(1).optional(),
-  pssDhlTracking: z.string().min(1).optional(),
-  pssApprovalStatus: z.enum(["APROBADO", "RECHAZADO"]).nullable().optional(),
+const createShipmentSchema = z.object({
+  sentDate: z.string().min(1),
 });
 
-export async function PATCH(
+export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string; lotId: string }> }
 ) {
@@ -20,14 +18,17 @@ export async function PATCH(
 
   const { id, lotId } = await params;
   const body = await req.json();
-  const parsed = pssSchema.safeParse(body);
+  const parsed = createShipmentSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
   const lot = await prisma.contractLot.findUnique({
     where: { id: lotId },
-    include: { contract: true },
+    include: {
+      contract: true,
+      pssShipments: { orderBy: { createdAt: "asc" } },
+    },
   });
   if (!lot || lot.contractId !== id) {
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
@@ -39,25 +40,23 @@ export async function PATCH(
     );
   }
   if (!lot.contract.pssRequired) {
+    return NextResponse.json({ error: "Este contrato no requiere PSS" }, { status: 400 });
+  }
+
+  const latest = lot.pssShipments[lot.pssShipments.length - 1];
+  if (latest && latest.approvalStatus !== "RECHAZADO") {
     return NextResponse.json(
-      { error: "Este contrato no requiere PSS" },
-      { status: 400 }
+      { error: "Ya hay un envío vigente para este lote" },
+      { status: 409 }
     );
   }
 
-  const updated = await prisma.contractLot.update({
-    where: { id: lotId },
+  const shipment = await prisma.pssShipment.create({
     data: {
-      pssSentDate:
-        parsed.data.pssSentDate !== undefined ? new Date(parsed.data.pssSentDate) : undefined,
-      pssDhlTracking:
-        parsed.data.pssDhlTracking !== undefined ? parsed.data.pssDhlTracking : undefined,
-      pssApprovalStatus:
-        parsed.data.pssApprovalStatus !== undefined ? parsed.data.pssApprovalStatus : undefined,
-      pssApprovalDate:
-        parsed.data.pssApprovalStatus !== undefined ? new Date() : undefined,
+      lotId,
+      sentDate: new Date(parsed.data.sentDate),
     },
   });
 
-  return NextResponse.json(updated);
+  return NextResponse.json(shipment, { status: 201 });
 }

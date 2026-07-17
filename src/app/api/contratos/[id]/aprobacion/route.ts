@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canApprove } from "@/lib/permissions";
 import { notifyClient } from "@/lib/notifications";
+import { recomputeContractStatus } from "@/lib/contracts";
 
 const decisionSchema = z.object({
   decision: z.enum(["APROBADO", "RECHAZADO"]),
@@ -42,12 +43,12 @@ export async function PATCH(
 
   const { decision, comment } = parsed.data;
 
+  // Los contratos de precio fijo no requieren fijaciones: quedan fijados de
+  // una vez. Los diferenciales dependen de sus fijaciones ya existentes
+  // (pueden venir de una edición previa), así que se recalculan en vez de
+  // asumir que no hay ninguna todavía.
   const newStatus =
-    decision === "APROBADO"
-      ? contract.priceType === "FIJO"
-        ? "FIJADO"
-        : "PENDIENTE_FIJACION"
-      : contract.status;
+    decision === "APROBADO" && contract.priceType === "FIJO" ? "FIJADO" : contract.status;
 
   const updated = await prisma.contract.update({
     where: { id },
@@ -59,6 +60,10 @@ export async function PATCH(
       status: newStatus,
     },
   });
+
+  if (decision === "APROBADO" && contract.priceType === "DIFERENCIAL") {
+    await recomputeContractStatus(id);
+  }
 
   await notifyClient(
     contract.client.contact,

@@ -190,21 +190,32 @@ async function main() {
     lotesContrato2.push(lot);
   }
 
-  // Lote 1 con muestra ya aprobada (incluye guía DHL); lote 2 enviado, pendiente de aprobación.
-  await prisma.contractLot.update({
-    where: { id: lotesContrato2[0].id },
+  // Lote 1 con muestra ya aprobada (incluye guía DHL). Lote 2: un primer envío
+  // rechazado y un segundo envío ya en camino, pendiente de aprobación —
+  // demuestra el reintento tras rechazo.
+  await prisma.pssShipment.create({
     data: {
-      pssSentDate: new Date("2026-06-05"),
-      pssDhlTracking: "1234567890",
-      pssApprovalStatus: "APROBADO",
-      pssApprovalDate: new Date("2026-06-08"),
+      lotId: lotesContrato2[0].id,
+      sentDate: new Date("2026-06-05"),
+      dhlTracking: "1234567890",
+      approvalStatus: "APROBADO",
+      approvalDate: new Date("2026-06-08"),
     },
   });
-  await prisma.contractLot.update({
-    where: { id: lotesContrato2[1].id },
+  await prisma.pssShipment.create({
     data: {
-      pssSentDate: new Date("2026-07-10"),
-      pssDhlTracking: "1234567891",
+      lotId: lotesContrato2[1].id,
+      sentDate: new Date("2026-06-20"),
+      dhlTracking: "1234567800",
+      approvalStatus: "RECHAZADO",
+      approvalDate: new Date("2026-06-25"),
+    },
+  });
+  await prisma.pssShipment.create({
+    data: {
+      lotId: lotesContrato2[1].id,
+      sentDate: new Date("2026-07-10"),
+      dhlTracking: "1234567891",
     },
   });
 

@@ -8,7 +8,11 @@ export default async function PssPage() {
     where: { lots: { some: { type: "FISICO" } } },
     include: {
       client: true,
-      lots: { where: { type: "FISICO" }, orderBy: { lotNumber: "asc" } },
+      lots: {
+        where: { type: "FISICO" },
+        orderBy: { lotNumber: "asc" },
+        include: { pssShipments: { orderBy: { createdAt: "asc" } } },
+      },
     },
     orderBy: { contractDate: "desc" },
   });
@@ -64,16 +68,15 @@ export default async function PssPage() {
                         lotId={lot.id}
                         pssRequired={contract.pssRequired}
                         pssGrams={contract.pssGrams}
-                        pssSentDate={
-                          lot.pssSentDate ? lot.pssSentDate.toISOString().slice(0, 10) : null
-                        }
-                        pssDhlTracking={lot.pssDhlTracking}
-                        pssApprovalStatus={lot.pssApprovalStatus}
-                        pssApprovalDate={
-                          lot.pssApprovalDate
-                            ? lot.pssApprovalDate.toISOString().slice(0, 10)
-                            : null
-                        }
+                        shipments={lot.pssShipments.map((s) => ({
+                          id: s.id,
+                          sentDate: s.sentDate.toISOString().slice(0, 10),
+                          dhlTracking: s.dhlTracking,
+                          approvalStatus: s.approvalStatus,
+                          approvalDate: s.approvalDate
+                            ? s.approvalDate.toISOString().slice(0, 10)
+                            : null,
+                        }))}
                       />
                     </tr>
                   ))}
