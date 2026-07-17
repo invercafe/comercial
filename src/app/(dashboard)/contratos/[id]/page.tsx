@@ -79,7 +79,7 @@ export default async function ContratoDetailPage({
     additionalLotsFx: contract.additionalLotsFx,
   });
 
-  const pssStatus = summarizePssStatus(contract.lots);
+  const pssStatus = summarizePssStatus(contract.pssRequired, contract.lots);
 
   return (
     <div className="flex flex-col gap-4">
@@ -192,6 +192,9 @@ export default async function ContratoDetailPage({
           <CardContent className="text-sm text-neutral-900">
             <div className="flex flex-col gap-1.5">
               <Badge variant={pssVariant[pssStatus.tone]}>{pssStatus.label}</Badge>
+              {contract.pssRequired && contract.pssGrams && (
+                <span className="text-xs text-neutral-500">{contract.pssGrams} g</span>
+              )}
               <Link href="/pss" className="text-xs text-blue-600 hover:underline">
                 Gestionar en PSS →
               </Link>
@@ -292,8 +295,12 @@ export default async function ContratoDetailPage({
                           {lot.type !== "FISICO" ? (
                             <span className="text-xs text-neutral-400">No aplica</span>
                           ) : (
-                            <Badge variant={pssVariant[summarizePssStatus([lot]).tone]}>
-                              {summarizePssStatus([lot]).label}
+                            <Badge
+                              variant={
+                                pssVariant[summarizePssStatus(contract.pssRequired, [lot]).tone]
+                              }
+                            >
+                              {summarizePssStatus(contract.pssRequired, [lot]).label}
                             </Badge>
                           )}
                         </td>

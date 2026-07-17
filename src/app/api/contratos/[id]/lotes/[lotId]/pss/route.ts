@@ -4,9 +4,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const pssSchema = z.object({
-  pssRequired: z.literal(true).optional(),
-  pssGrams: z.coerce.number().positive().optional(),
   pssSentDate: z.string().min(1).optional(),
+  pssDhlTracking: z.string().min(1).optional(),
   pssApprovalStatus: z.enum(["APROBADO", "RECHAZADO"]).nullable().optional(),
 });
 
@@ -26,7 +25,10 @@ export async function PATCH(
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const lot = await prisma.contractLot.findUnique({ where: { id: lotId } });
+  const lot = await prisma.contractLot.findUnique({
+    where: { id: lotId },
+    include: { contract: true },
+  });
   if (!lot || lot.contractId !== id) {
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
   }
@@ -36,16 +38,24 @@ export async function PATCH(
       { status: 400 }
     );
   }
+  if (!lot.contract.pssRequired) {
+    return NextResponse.json(
+      { error: "Este contrato no requiere PSS" },
+      { status: 400 }
+    );
+  }
 
   const updated = await prisma.contractLot.update({
     where: { id: lotId },
     data: {
-      pssRequired: parsed.data.pssRequired !== undefined ? parsed.data.pssRequired : undefined,
-      pssGrams: parsed.data.pssGrams !== undefined ? parsed.data.pssGrams : undefined,
       pssSentDate:
         parsed.data.pssSentDate !== undefined ? new Date(parsed.data.pssSentDate) : undefined,
+      pssDhlTracking:
+        parsed.data.pssDhlTracking !== undefined ? parsed.data.pssDhlTracking : undefined,
       pssApprovalStatus:
         parsed.data.pssApprovalStatus !== undefined ? parsed.data.pssApprovalStatus : undefined,
+      pssApprovalDate:
+        parsed.data.pssApprovalStatus !== undefined ? new Date() : undefined,
     },
   });
 

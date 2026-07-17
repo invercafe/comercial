@@ -37,22 +37,25 @@ export function calculateFixationKg(
 
 /**
  * Rolls up per-lot PSS (preshipment sample) tracking into a single read-only
- * status for a contract, in priority order: rejected > awaiting approval >
- * awaiting shipment > approved > not applicable (no lot requires PSS).
+ * status, in priority order: rejected > awaiting approval > awaiting shipment
+ * > approved > not applicable. Whether PSS applies at all comes from the
+ * contract (pssRequired); only its physical (FISICO) lots are considered.
  */
 export function summarizePssStatus(
-  lots: { pssRequired: boolean; pssSentDate: Date | null; pssApprovalStatus: string | null }[]
+  pssRequired: boolean,
+  lots: { type: string; pssSentDate: Date | null; pssApprovalStatus: string | null }[]
 ) {
-  const required = lots.filter((l) => l.pssRequired);
-  if (required.length === 0) return { label: "No aplica", tone: "neutral" as const };
+  if (!pssRequired) return { label: "No aplica", tone: "neutral" as const };
+  const fisicoLots = lots.filter((l) => l.type === "FISICO");
+  if (fisicoLots.length === 0) return { label: "No aplica", tone: "neutral" as const };
 
-  if (required.some((l) => l.pssApprovalStatus === "RECHAZADO")) {
+  if (fisicoLots.some((l) => l.pssApprovalStatus === "RECHAZADO")) {
     return { label: "Rechazada", tone: "red" as const };
   }
-  if (required.some((l) => l.pssSentDate && !l.pssApprovalStatus)) {
+  if (fisicoLots.some((l) => l.pssSentDate && !l.pssApprovalStatus)) {
     return { label: "Pendiente aprobación", tone: "amber" as const };
   }
-  if (required.some((l) => !l.pssSentDate)) {
+  if (fisicoLots.some((l) => !l.pssSentDate)) {
     return { label: "Por enviar", tone: "amber" as const };
   }
   return { label: "Aprobada", tone: "green" as const };

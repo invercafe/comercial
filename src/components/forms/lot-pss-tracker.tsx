@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 export function LotPssTracker({
   contractId,
@@ -11,20 +12,24 @@ export function LotPssTracker({
   pssRequired,
   pssGrams,
   pssSentDate,
+  pssDhlTracking,
   pssApprovalStatus,
+  pssApprovalDate,
 }: {
   contractId: string;
   lotId: string;
   pssRequired: boolean;
   pssGrams: number | null;
   pssSentDate: string | null;
+  pssDhlTracking: string | null;
   pssApprovalStatus: string | null;
+  pssApprovalDate: string | null;
 }) {
   const router = useRouter();
-  const [activating, setActivating] = useState(false);
   const [editingDate, setEditingDate] = useState(false);
-  const [grams, setGrams] = useState(pssGrams ? String(pssGrams) : "");
   const [date, setDate] = useState(pssSentDate ?? new Date().toISOString().slice(0, 10));
+  const [editingDhl, setEditingDhl] = useState(false);
+  const [dhl, setDhl] = useState(pssDhlTracking ?? "");
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -42,130 +47,142 @@ export function LotPssTracker({
       setError(typeof data?.error === "string" ? data.error : "No se pudo actualizar");
       return;
     }
-    setActivating(false);
     setEditingDate(false);
+    setEditingDhl(false);
     router.refresh();
   }
 
   if (!pssRequired) {
-    if (activating) {
-      return (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <Input
-              type="number"
-              step="any"
-              placeholder="Gramos"
-              value={grams}
-              onChange={(e) => setGrams(e.target.value)}
-              className="w-24"
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={loading !== null || !grams}
-              onClick={() => patch({ pssRequired: true, pssGrams: grams }, "activar")}
-            >
-              {loading === "activar" ? "..." : "Guardar"}
-            </Button>
-            <button
-              type="button"
-              className="text-xs text-neutral-400"
-              onClick={() => setActivating(false)}
-            >
-              cancelar
-            </button>
-          </div>
-          {error && <p className="text-xs text-red-600">{error}</p>}
-        </div>
-      );
-    }
     return (
-      <Button type="button" size="sm" variant="outline" onClick={() => setActivating(true)}>
-        Requiere PSS
-      </Button>
-    );
-  }
-
-  if (!pssSentDate && !editingDate) {
-    return (
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-neutral-500">{pssGrams} g</span>
-        <Button type="button" size="sm" variant="outline" onClick={() => setEditingDate(true)}>
-          Registrar envío
-        </Button>
-      </div>
-    );
-  }
-
-  if (editingDate) {
-    return (
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <Input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="w-36"
-          />
-          <Button
-            type="button"
-            size="sm"
-            disabled={loading !== null}
-            onClick={() => patch({ pssSentDate: date }, "date")}
-          >
-            {loading === "date" ? "..." : "Guardar"}
-          </Button>
-          <button
-            type="button"
-            className="text-xs text-neutral-400"
-            onClick={() => setEditingDate(false)}
-          >
-            cancelar
-          </button>
-        </div>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-      </div>
-    );
-  }
-
-  if (!pssApprovalStatus) {
-    return (
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-neutral-500">
-          {pssGrams} g — enviada {pssSentDate}
-        </span>
-        <div className="flex gap-1">
-          <Button
-            type="button"
-            size="sm"
-            disabled={loading !== null}
-            onClick={() => patch({ pssApprovalStatus: "APROBADO" }, "aprobar")}
-          >
-            {loading === "aprobar" ? "..." : "Aprobar"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="destructive"
-            disabled={loading !== null}
-            onClick={() => patch({ pssApprovalStatus: "RECHAZADO" }, "rechazar")}
-          >
-            {loading === "rechazar" ? "..." : "Rechazar"}
-          </Button>
-        </div>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-      </div>
+      <>
+        <td className="px-4 py-2 text-xs text-neutral-400">No</td>
+        <td className="px-4 py-2 text-xs text-neutral-400">—</td>
+        <td className="px-4 py-2 text-xs text-neutral-400">—</td>
+        <td className="px-4 py-2 text-xs text-neutral-400">—</td>
+        <td className="px-4 py-2 text-xs text-neutral-400">—</td>
+      </>
     );
   }
 
   return (
-    <span
-      className={
-        pssApprovalStatus === "APROBADO" ? "text-xs text-green-700" : "text-xs text-red-700"
-      }
-    >
-      {pssApprovalStatus === "APROBADO" ? "Aprobada" : "Rechazada"} ({pssSentDate}, {pssGrams} g)
-    </span>
+    <>
+      <td className="px-4 py-2 text-xs text-neutral-700">Sí</td>
+      <td className="px-4 py-2 text-xs text-neutral-700">{pssGrams ? `${pssGrams} g` : "—"}</td>
+      <td className="px-4 py-2">
+        {editingDate ? (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <Input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-36"
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={loading !== null}
+                onClick={() => patch({ pssSentDate: date }, "date")}
+              >
+                {loading === "date" ? "..." : "Guardar"}
+              </Button>
+              <button
+                type="button"
+                className="text-xs text-neutral-400"
+                onClick={() => setEditingDate(false)}
+              >
+                cancelar
+              </button>
+            </div>
+            {error && loading === null && <p className="text-xs text-red-600">{error}</p>}
+          </div>
+        ) : pssSentDate ? (
+          <Badge variant="green">Enviado {pssSentDate}</Badge>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <Badge variant="red">Por enviar</Badge>
+            <button
+              type="button"
+              className="text-left text-xs text-blue-600 hover:underline"
+              onClick={() => setEditingDate(true)}
+            >
+              Registrar envío
+            </button>
+          </div>
+        )}
+      </td>
+      <td className="px-4 py-2">
+        {editingDhl ? (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <Input
+                type="text"
+                placeholder="# guía DHL"
+                value={dhl}
+                onChange={(e) => setDhl(e.target.value)}
+                className="w-32"
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={loading !== null || !dhl}
+                onClick={() => patch({ pssDhlTracking: dhl }, "dhl")}
+              >
+                {loading === "dhl" ? "..." : "Guardar"}
+              </Button>
+              <button
+                type="button"
+                className="text-xs text-neutral-400"
+                onClick={() => setEditingDhl(false)}
+              >
+                cancelar
+              </button>
+            </div>
+          </div>
+        ) : pssDhlTracking ? (
+          <button
+            type="button"
+            className="text-xs text-neutral-600 hover:underline"
+            onClick={() => setEditingDhl(true)}
+          >
+            # {pssDhlTracking}
+          </button>
+        ) : (
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditingDhl(true)}>
+            Cargar guía DHL
+          </Button>
+        )}
+      </td>
+      <td className="px-4 py-2">
+        {pssApprovalStatus ? (
+          <Badge variant={pssApprovalStatus === "APROBADO" ? "green" : "red"}>
+            {pssApprovalStatus === "APROBADO" ? "Aprobado" : "Rechazado"}
+            {pssApprovalDate ? ` (${pssApprovalDate})` : ""}
+          </Badge>
+        ) : pssSentDate ? (
+          <div className="flex gap-1">
+            <Button
+              type="button"
+              size="sm"
+              disabled={loading !== null}
+              onClick={() => patch({ pssApprovalStatus: "APROBADO" }, "aprobar")}
+            >
+              {loading === "aprobar" ? "..." : "Aprobar"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={loading !== null}
+              onClick={() => patch({ pssApprovalStatus: "RECHAZADO" }, "rechazar")}
+            >
+              {loading === "rechazar" ? "..." : "Rechazar"}
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-neutral-400">—</span>
+        )}
+      </td>
+    </>
   );
 }

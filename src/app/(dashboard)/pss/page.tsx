@@ -43,30 +43,38 @@ export default async function PssPage() {
                 </span>
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-neutral-500">
                   <tr>
-                    <th className="pb-2 font-medium">Lote</th>
-                    <th className="pb-2 font-medium">PSS</th>
+                    <th className="px-4 pb-2 font-medium">Lote</th>
+                    <th className="px-4 pb-2 font-medium">Requiere PSS</th>
+                    <th className="px-4 pb-2 font-medium">Gramos muestra</th>
+                    <th className="px-4 pb-2 font-medium">Envío</th>
+                    <th className="px-4 pb-2 font-medium">Guía DHL</th>
+                    <th className="px-4 pb-2 font-medium">Aprobación</th>
                   </tr>
                 </thead>
                 <tbody>
                   {contract.lots.map((lot) => (
                     <tr key={lot.id} className="border-t border-neutral-100">
-                      <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
-                      <td className="py-2">
-                        <LotPssTracker
-                          contractId={contract.id}
-                          lotId={lot.id}
-                          pssRequired={lot.pssRequired}
-                          pssGrams={lot.pssGrams}
-                          pssSentDate={
-                            lot.pssSentDate ? lot.pssSentDate.toISOString().slice(0, 10) : null
-                          }
-                          pssApprovalStatus={lot.pssApprovalStatus}
-                        />
-                      </td>
+                      <td className="px-4 py-2 text-neutral-900">#{lot.lotNumber}</td>
+                      <LotPssTracker
+                        contractId={contract.id}
+                        lotId={lot.id}
+                        pssRequired={contract.pssRequired}
+                        pssGrams={contract.pssGrams}
+                        pssSentDate={
+                          lot.pssSentDate ? lot.pssSentDate.toISOString().slice(0, 10) : null
+                        }
+                        pssDhlTracking={lot.pssDhlTracking}
+                        pssApprovalStatus={lot.pssApprovalStatus}
+                        pssApprovalDate={
+                          lot.pssApprovalDate
+                            ? lot.pssApprovalDate.toISOString().slice(0, 10)
+                            : null
+                        }
+                      />
                     </tr>
                   ))}
                 </tbody>

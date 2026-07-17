@@ -45,6 +45,8 @@ export function NewContractForm({
     additionalLotsFx: "0",
     unidadesPorContenedor: "",
     numeroLotesFisicos: "",
+    pssRequired: false,
+    pssGrams: "",
     notes: "",
   });
 
@@ -414,6 +416,30 @@ export function NewContractForm({
                 </div>
               </div>
             </div>
+          </section>
+
+          <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
+            <h2 className="text-sm font-semibold text-neutral-900">PSS (muestra de preembarque)</h2>
+            <label className="flex items-center gap-2 text-sm text-neutral-700">
+              <input
+                type="checkbox"
+                checked={form.pssRequired}
+                onChange={(e) => update("pssRequired", e.target.checked)}
+              />
+              Requiere PSS
+            </label>
+            {form.pssRequired && (
+              <div className="flex flex-col gap-1.5 max-w-xs">
+                <Label>Gramos de muestra</Label>
+                <Input
+                  type="number"
+                  step="any"
+                  required
+                  value={form.pssGrams}
+                  onChange={(e) => update("pssGrams", e.target.value)}
+                />
+              </div>
+            )}
           </section>
 
           <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">

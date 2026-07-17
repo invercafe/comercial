@@ -37,12 +37,21 @@ const createContractSchema = z
       (v) => (v === "" || v === undefined ? undefined : v),
       z.coerce.number().int().positive().optional()
     ),
+    pssRequired: z.boolean().optional(),
+    pssGrams: z.preprocess(
+      (v) => (v === "" || v === undefined ? undefined : v),
+      z.coerce.number().positive().optional()
+    ),
     pdfUrl: z.string().optional(),
     notes: z.string().optional(),
   })
   .refine((data) => data.priceType !== "DIFERENCIAL" || !!data.futurePosition, {
     message: "La posición de futuro es obligatoria cuando el precio es diferencial",
     path: ["futurePosition"],
+  })
+  .refine((data) => !data.pssRequired || !!data.pssGrams, {
+    message: "Los gramos de muestra son obligatorios cuando se requiere PSS",
+    path: ["pssGrams"],
   });
 
 export async function GET(req: Request) {
@@ -135,6 +144,8 @@ export async function POST(req: Request) {
       futurePosition: data.priceType === "DIFERENCIAL" ? data.futurePosition : undefined,
       additionalLotsFx: data.priceType === "DIFERENCIAL" ? data.additionalLotsFx ?? 0 : 0,
       unidadesPorContenedor: data.unidadesPorContenedor,
+      pssRequired: data.pssRequired ?? false,
+      pssGrams: data.pssRequired ? data.pssGrams : undefined,
       pdfUrl: data.pdfUrl,
       notes: data.notes,
       status: "REGISTRADO",

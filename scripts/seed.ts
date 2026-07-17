@@ -170,6 +170,8 @@ async function main() {
       port: "Cartagena",
       priceType: "FIJO",
       price: 210,
+      pssRequired: true,
+      pssGrams: 300,
       status: "FIJADO",
       approvalStatus: "APROBADO",
       approvedById: admin.id,
@@ -188,22 +190,21 @@ async function main() {
     lotesContrato2.push(lot);
   }
 
-  // Lote 1 con muestra ya aprobada; lote 2 con muestra enviada, pendiente de aprobación.
+  // Lote 1 con muestra ya aprobada (incluye guía DHL); lote 2 enviado, pendiente de aprobación.
   await prisma.contractLot.update({
     where: { id: lotesContrato2[0].id },
     data: {
-      pssRequired: true,
-      pssGrams: 300,
       pssSentDate: new Date("2026-06-05"),
+      pssDhlTracking: "1234567890",
       pssApprovalStatus: "APROBADO",
+      pssApprovalDate: new Date("2026-06-08"),
     },
   });
   await prisma.contractLot.update({
     where: { id: lotesContrato2[1].id },
     data: {
-      pssRequired: true,
-      pssGrams: 300,
       pssSentDate: new Date("2026-07-10"),
+      pssDhlTracking: "1234567891",
     },
   });
 
@@ -263,6 +264,8 @@ async function main() {
       futurePosition: "Dec",
       additionalLotsFx: 1,
       unidadesPorContenedor: 275,
+      pssRequired: true,
+      pssGrams: 350,
       status: "PENDIENTE_FIJACION",
       approvalStatus: "APROBADO",
       approvedById: admin.id,

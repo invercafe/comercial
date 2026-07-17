@@ -91,7 +91,7 @@ export default async function ContratosPage({
       priceType: c.priceType,
       price: c.price,
       fixedKg,
-      pssStatus: summarizePssStatus(c.lots),
+      pssStatus: summarizePssStatus(c.pssRequired, c.lots),
       status: c.status,
       approvalStatus: c.approvalStatus,
       lots,
