@@ -60,3 +60,15 @@ export function summarizePssStatus(
   }
   return { label: "Aprobada", tone: "green" as const };
 }
+
+/**
+ * Collapses the underlying contract status into the three states the
+ * Estado column shows: Fijado (green), Fijado parcial (orange), and
+ * everything else — not yet approved, no fixations, or cancelled — as
+ * Sin fijar (red).
+ */
+export function displayContractStatus(status: string) {
+  if (status === "FIJADO") return { label: "Fijado", variant: "green" as const };
+  if (status === "FIJADO_PARCIAL") return { label: "Fijado parcial", variant: "orange" as const };
+  return { label: "Sin fijar", variant: "red" as const };
+}

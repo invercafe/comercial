@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   calculateContractTotals,
   calculateFixationKg,
+  displayContractStatus,
   summarizePssStatus,
 } from "@/lib/contract-calculations";
 import { Badge } from "@/components/ui/badge";
@@ -12,14 +13,6 @@ import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { ExportCsvButton } from "@/components/forms/export-csv-button";
 import { cn } from "@/lib/utils";
-
-const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
-  REGISTRADO: "gray",
-  PENDIENTE_FIJACION: "yellow",
-  FIJADO_PARCIAL: "blue",
-  FIJADO: "green",
-  CANCELADO: "gray",
-};
 
 const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
   neutral: "gray",
@@ -76,6 +69,7 @@ export default async function ContratosPage({
       icoLotNumber: lot.icoLotNumber,
       approvedFixation: lot.fixations.find((f) => f.approvalStatus === "APROBADO") ?? null,
       pendingFixation: lot.fixations.find((f) => f.approvalStatus === "PENDIENTE") ?? null,
+      pssStatus: summarizePssStatus(c.pssRequired, [lot]),
     }));
     return {
       id: c.id,
@@ -100,6 +94,7 @@ export default async function ContratosPage({
 
   const csvRows = rows.map(({ lots, pssStatus, ...r }) => ({
     ...r,
+    price: r.price.toFixed(2),
     equiBags70kg: r.equiBags70kg.toFixed(1),
     fixedKg: r.priceType === "DIFERENCIAL" ? r.fixedKg : "",
     pss: pssStatus.label,
@@ -164,14 +159,14 @@ export default async function ContratosPage({
               <th className="px-4 py-2 font-medium">Fecha</th>
               <th className="px-4 py-2 font-medium">Contrato</th>
               <th className="px-4 py-2 font-medium">Cliente</th>
+              <th className="px-4 py-2 font-medium">Estado</th>
+              <th className="px-4 py-2 font-medium">Precio</th>
               <th className="px-4 py-2 font-medium">Calidad</th>
               <th className="px-4 py-2 font-medium">Unidades × kg/u</th>
               <th className="px-4 py-2 font-medium">Total sacos 70kg</th>
               <th className="px-4 py-2 font-medium">Mes embarque</th>
               <th className="px-4 py-2 font-medium">Nº ICO</th>
               <th className="px-4 py-2 font-medium">PSS</th>
-              <th className="px-4 py-2 font-medium">Precio</th>
-              <th className="px-4 py-2 font-medium">Estado</th>
               <th className="px-4 py-2 font-medium">Aprobación</th>
             </tr>
           </thead>
@@ -189,6 +184,14 @@ export default async function ContratosPage({
                     </Link>
                   </td>
                   <td className="px-4 py-2 text-neutral-900">{r.client}</td>
+                  <td className="px-4 py-2">
+                    <Badge variant={displayContractStatus(r.status).variant}>
+                      {displayContractStatus(r.status).label}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-2 text-neutral-600">
+                    {r.price.toFixed(2)} cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})
+                  </td>
                   <td className="px-4 py-2 text-neutral-600">{r.quality || "—"}</td>
                   <td className="px-4 py-2 text-neutral-600">
                     {r.quantity} × {r.kgPerUnit} kg
@@ -198,12 +201,6 @@ export default async function ContratosPage({
                   <td className="px-4 py-2 text-neutral-600">—</td>
                   <td className="px-4 py-2">
                     <Badge variant={pssVariant[r.pssStatus.tone]}>{r.pssStatus.label}</Badge>
-                  </td>
-                  <td className="px-4 py-2 text-neutral-600">
-                    {r.price} cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})
-                  </td>
-                  <td className="px-4 py-2">
-                    <Badge variant={statusVariant[r.status]}>{r.status}</Badge>
                   </td>
                   <td className="px-4 py-2">
                     <Badge variant={approvalVariant[r.approvalStatus]}>
@@ -217,7 +214,7 @@ export default async function ContratosPage({
                   const estadoLabel = !isDiferencial
                     ? "precio fijo"
                     : lot.approvedFixation
-                      ? `fijado a ${lot.approvedFixation.fixedPrice}`
+                      ? `fixed @ ${lot.approvedFixation.fixedPrice.toFixed(2)}`
                       : lot.pendingFixation
                         ? "pendiente de aprobación"
                         : "por fijar";
@@ -255,25 +252,12 @@ export default async function ContratosPage({
                           labelToneClass,
                           isAdicional && "italic"
                         )}
-                        colSpan={3}
+                        colSpan={2}
                       >
-                        ↳ Lote #{lot.lotNumber} ({isAdicional ? "Adicional" : "Físico"}) —{" "}
-                        {estadoLabel}
+                        ↳ Lot #{lot.lotNumber}
+                        {isAdicional ? " (Adicional)" : ""} — {estadoLabel}
                       </td>
-                      <td className="px-4 py-1.5 text-xs text-neutral-500">
-                        {isAdicional
-                          ? "—"
-                          : r.unidadesPorContenedor
-                            ? `${r.unidadesPorContenedor} × ${r.kgPerUnit} kg`
-                            : "—"}
-                      </td>
-                      <td className="px-4 py-1.5"></td>
-                      <td className="px-4 py-1.5"></td>
-                      <td className="px-4 py-1.5 font-mono text-xs text-neutral-500">
-                        {isAdicional ? "No aplica" : lot.icoLotNumber || "—"}
-                      </td>
-                      <td className="px-4 py-1.5"></td>
-                      <td className="px-4 py-1.5" colSpan={3}>
+                      <td className="px-4 py-1.5">
                         <Link
                           href={`/contratos/${r.id}`}
                           className={cn(
@@ -288,6 +272,30 @@ export default async function ContratosPage({
                           {!isDiferencial || lot.approvedFixation ? "Ver →" : "Fijar →"}
                         </Link>
                       </td>
+                      <td className="px-4 py-1.5"></td>
+                      <td className="px-4 py-1.5"></td>
+                      <td className="px-4 py-1.5 text-xs text-neutral-500">
+                        {isAdicional
+                          ? "—"
+                          : r.unidadesPorContenedor
+                            ? `${r.unidadesPorContenedor} × ${r.kgPerUnit} kg`
+                            : "—"}
+                      </td>
+                      <td className="px-4 py-1.5"></td>
+                      <td className="px-4 py-1.5"></td>
+                      <td className="px-4 py-1.5 font-mono text-xs text-neutral-500">
+                        {isAdicional ? "No aplica" : lot.icoLotNumber || "—"}
+                      </td>
+                      <td className="px-4 py-1.5">
+                        {isAdicional ? (
+                          <span className="text-xs text-neutral-400">—</span>
+                        ) : (
+                          <Badge variant={pssVariant[lot.pssStatus.tone]} className="text-[10px]">
+                            {lot.pssStatus.label}
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-1.5"></td>
                     </tr>
                   );
                 })}

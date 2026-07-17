@@ -3,7 +3,11 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { canApprove } from "@/lib/permissions";
-import { calculateContractTotals, summarizePssStatus } from "@/lib/contract-calculations";
+import {
+  calculateContractTotals,
+  displayContractStatus,
+  summarizePssStatus,
+} from "@/lib/contract-calculations";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NewFixationForm } from "@/components/forms/new-fixation-form";
@@ -11,14 +15,6 @@ import { ContractApprovalActions } from "@/components/forms/contract-approval-ac
 import { FixationApprovalActions } from "@/components/forms/fixation-approval-actions";
 import { LotFixationForm } from "@/components/forms/lot-fixation-form";
 import { IcoLotNumberAssigner } from "@/components/forms/ico-lot-number-assigner";
-
-const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
-  REGISTRADO: "gray",
-  PENDIENTE_FIJACION: "yellow",
-  FIJADO_PARCIAL: "blue",
-  FIJADO: "green",
-  CANCELADO: "gray",
-};
 
 const approvalVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
   PENDIENTE: "yellow",
@@ -94,7 +90,9 @@ export default async function ContratoDetailPage({
           <Badge variant={approvalVariant[contract.approvalStatus]}>
             {contract.approvalStatus}
           </Badge>
-          <Badge variant={statusVariant[contract.status]}>{contract.status}</Badge>
+          <Badge variant={displayContractStatus(contract.status).variant}>
+            {displayContractStatus(contract.status).label}
+          </Badge>
         </div>
       </div>
 
@@ -128,7 +126,7 @@ export default async function ContratoDetailPage({
             <CardTitle>Precio</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-neutral-900">
-            {contract.priceType === "FIJO" ? "Fijo" : "Diferencial"}: {contract.price} usd cents/lb
+            {contract.priceType === "FIJO" ? "Fijo" : "Diferencial"}: {contract.price.toFixed(2)} usd cents/lb
             {isDiferencial && contract.futurePosition && (
               <>
                 <br />
@@ -240,7 +238,7 @@ export default async function ContratoDetailPage({
                   <CardTitle>Diferencial</CardTitle>
                 </CardHeader>
                 <CardContent className="text-sm text-neutral-900">
-                  {contract.price} usd cents/lb
+                  {contract.price.toFixed(2)} usd cents/lb
                 </CardContent>
               </Card>
               <Card>
@@ -307,7 +305,7 @@ export default async function ContratoDetailPage({
                         {isDiferencial && (
                           <td className="py-2 text-neutral-600">
                             {approved ? (
-                              <Badge variant="green">Fijado a {approved.fixedPrice}</Badge>
+                              <Badge variant="green">Fijado a {approved.fixedPrice.toFixed(2)}</Badge>
                             ) : pending ? (
                               <Badge variant="yellow">Pendiente de aprobación</Badge>
                             ) : (
@@ -368,7 +366,7 @@ export default async function ContratoDetailPage({
                           {f.fixedDate.toISOString().slice(0, 10)}
                         </td>
                         <td className="py-2 text-neutral-900">{f.fixedQuantity} unidades</td>
-                        <td className="py-2 text-neutral-600">{f.fixedPrice} usd cents/lb</td>
+                        <td className="py-2 text-neutral-600">{f.fixedPrice.toFixed(2)} usd cents/lb</td>
                       </tr>
                     ))}
                   </tbody>

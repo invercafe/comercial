@@ -71,8 +71,8 @@ export default async function AprobacionesPage() {
                     {f.contract.contractNumber}
                   </Link>
                   <p className="text-sm text-neutral-500">
-                    {f.contract.client.name} · {f.fixedQuantity} unidades a {f.fixedPrice} usd
-                    cents/lb
+                    {f.contract.client.name} · {f.fixedQuantity} unidades a{" "}
+                    {f.fixedPrice.toFixed(2)} usd cents/lb
                   </p>
                 </div>
                 <FixationApprovalActions contractId={f.contract.id} fixationId={f.id} />
