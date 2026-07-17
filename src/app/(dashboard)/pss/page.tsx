@@ -52,6 +52,8 @@ export default async function PssPage() {
                 <thead className="text-left text-neutral-500">
                   <tr>
                     <th className="px-4 pb-2 font-medium">Lote</th>
+                    <th className="px-4 pb-2 font-medium">Nº ICO</th>
+                    <th className="px-4 pb-2 font-medium">Calidad</th>
                     <th className="px-4 pb-2 font-medium">Requiere PSS</th>
                     <th className="px-4 pb-2 font-medium">Gramos muestra</th>
                     <th className="px-4 pb-2 font-medium">Envío</th>
@@ -63,6 +65,10 @@ export default async function PssPage() {
                   {contract.lots.map((lot) => (
                     <tr key={lot.id} className="border-t border-neutral-100">
                       <td className="px-4 py-2 text-neutral-900">#{lot.lotNumber}</td>
+                      <td className="px-4 py-2 font-mono text-xs text-neutral-500">
+                        {lot.icoLotNumber || "—"}
+                      </td>
+                      <td className="px-4 py-2 text-neutral-600">{contract.quality || "—"}</td>
                       <LotPssTracker
                         contractId={contract.id}
                         lotId={lot.id}
