@@ -84,11 +84,6 @@ model Contract {
   additionalLotsFx      Float?  @default(0)
   unidadesPorContenedor Float?
 
-  pss               Boolean   @default(false)
-  pssGrams          Float?
-  pssSentDate       DateTime?
-  pssApprovalStatus String?
-
   status      ContractStatus @default(REGISTRADO)
   pdfUrl      String?
   notes       String?
@@ -116,6 +111,11 @@ model ContractLot {
 
   icoLotNumber  String?
   icoCoffeeYear String?
+
+  pssRequired       Boolean   @default(false)
+  pssGrams          Float?
+  pssSentDate       DateTime?
+  pssApprovalStatus String?
 
   fixations Fixation[]
 

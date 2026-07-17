@@ -1,13 +1,16 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { calculateContractTotals, calculateFixationKg } from "@/lib/contract-calculations";
+import {
+  calculateContractTotals,
+  calculateFixationKg,
+  summarizePssStatus,
+} from "@/lib/contract-calculations";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { ExportCsvButton } from "@/components/forms/export-csv-button";
-import { PssTracker } from "@/components/forms/pss-tracker";
 import { cn } from "@/lib/utils";
 
 const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
@@ -16,6 +19,13 @@ const statusVariant: Record<string, "gray" | "blue" | "yellow" | "green"> = {
   FIJADO_PARCIAL: "blue",
   FIJADO: "green",
   CANCELADO: "gray",
+};
+
+const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
+  neutral: "gray",
+  amber: "yellow",
+  green: "green",
+  red: "red",
 };
 
 const approvalVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
@@ -81,19 +91,18 @@ export default async function ContratosPage({
       priceType: c.priceType,
       price: c.price,
       fixedKg,
-      pss: c.pss,
-      pssSentDate: c.pssSentDate ? c.pssSentDate.toISOString().slice(0, 10) : null,
-      pssApprovalStatus: c.pssApprovalStatus,
+      pssStatus: summarizePssStatus(c.lots),
       status: c.status,
       approvalStatus: c.approvalStatus,
       lots,
     };
   });
 
-  const csvRows = rows.map(({ lots, ...r }) => ({
+  const csvRows = rows.map(({ lots, pssStatus, ...r }) => ({
     ...r,
     equiBags70kg: r.equiBags70kg.toFixed(1),
     fixedKg: r.priceType === "DIFERENCIAL" ? r.fixedKg : "",
+    pss: pssStatus.label,
   }));
 
   return (
@@ -187,16 +196,8 @@ export default async function ContratosPage({
                   <td className="px-4 py-2 text-neutral-600">{r.equiBags70kg.toFixed(1)}</td>
                   <td className="px-4 py-2 text-neutral-600">{r.shippingMonth || "—"}</td>
                   <td className="px-4 py-2 text-neutral-600">—</td>
-                  <td className="px-4 py-2 text-neutral-600">
-                    {r.pss ? (
-                      <PssTracker
-                        contractId={r.id}
-                        pssSentDate={r.pssSentDate}
-                        pssApprovalStatus={r.pssApprovalStatus}
-                      />
-                    ) : (
-                      "No aplica"
-                    )}
+                  <td className="px-4 py-2">
+                    <Badge variant={pssVariant[r.pssStatus.tone]}>{r.pssStatus.label}</Badge>
                   </td>
                   <td className="px-4 py-2 text-neutral-600">
                     {r.price} cents/lb ({r.priceType === "FIJO" ? "fijo" : "dif."})

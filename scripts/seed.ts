@@ -105,7 +105,6 @@ async function main() {
       futurePosition: "Sep",
       additionalLotsFx: 0,
       unidadesPorContenedor: 250,
-      pss: false,
       status: "PENDIENTE_FIJACION",
       approvalStatus: "APROBADO",
       approvedById: admin.id,
@@ -171,9 +170,6 @@ async function main() {
       port: "Cartagena",
       priceType: "FIJO",
       price: 210,
-      pss: true,
-      pssGrams: 300,
-      pssSentDate: new Date("2026-06-05"),
       status: "FIJADO",
       approvalStatus: "APROBADO",
       approvedById: admin.id,
@@ -182,13 +178,34 @@ async function main() {
     },
   });
 
+  const lotesContrato2 = [];
   for (const lotNumber of [1, 2]) {
-    await prisma.contractLot.upsert({
+    const lot = await prisma.contractLot.upsert({
       where: { contractId_lotNumber: { contractId: contrato2.id, lotNumber } },
       update: {},
       create: { contractId: contrato2.id, lotNumber, type: "FISICO" },
     });
+    lotesContrato2.push(lot);
   }
+
+  // Lote 1 con muestra ya aprobada; lote 2 con muestra enviada, pendiente de aprobación.
+  await prisma.contractLot.update({
+    where: { id: lotesContrato2[0].id },
+    data: {
+      pssRequired: true,
+      pssGrams: 300,
+      pssSentDate: new Date("2026-06-05"),
+      pssApprovalStatus: "APROBADO",
+    },
+  });
+  await prisma.contractLot.update({
+    where: { id: lotesContrato2[1].id },
+    data: {
+      pssRequired: true,
+      pssGrams: 300,
+      pssSentDate: new Date("2026-07-10"),
+    },
+  });
 
   // Contrato 3: pendiente de aprobación (para probar la cola de aprobaciones),
   // ya con su desglose de contenedores/lotes (250 sacos en 2 de 125).
@@ -246,7 +263,6 @@ async function main() {
       futurePosition: "Dec",
       additionalLotsFx: 1,
       unidadesPorContenedor: 275,
-      pss: false,
       status: "PENDIENTE_FIJACION",
       approvalStatus: "APROBADO",
       approvedById: admin.id,

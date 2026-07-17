@@ -1,8 +1,9 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { canApprove } from "@/lib/permissions";
-import { calculateContractTotals } from "@/lib/contract-calculations";
+import { calculateContractTotals, summarizePssStatus } from "@/lib/contract-calculations";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NewFixationForm } from "@/components/forms/new-fixation-form";
@@ -23,6 +24,13 @@ const approvalVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
   PENDIENTE: "yellow",
   APROBADO: "green",
   RECHAZADO: "red",
+};
+
+const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
+  neutral: "gray",
+  amber: "yellow",
+  green: "green",
+  red: "red",
 };
 
 export default async function ContratoDetailPage({
@@ -70,6 +78,8 @@ export default async function ContratoDetailPage({
     kgPerUnit: contract.kgPerUnit,
     additionalLotsFx: contract.additionalLotsFx,
   });
+
+  const pssStatus = summarizePssStatus(contract.lots);
 
   return (
     <div className="flex flex-col gap-4">
@@ -180,7 +190,12 @@ export default async function ContratoDetailPage({
             <CardTitle>PSS</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-neutral-900">
-            {contract.pss ? `Sí — ${contract.pssGrams} g` : "No"}
+            <div className="flex flex-col gap-1.5">
+              <Badge variant={pssVariant[pssStatus.tone]}>{pssStatus.label}</Badge>
+              <Link href="/pss" className="text-xs text-blue-600 hover:underline">
+                Gestionar en PSS →
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -247,6 +262,7 @@ export default async function ContratoDetailPage({
                     <th className="pb-2 font-medium">Lote</th>
                     <th className="pb-2 font-medium">Tipo</th>
                     <th className="pb-2 font-medium">Nº ICO</th>
+                    <th className="pb-2 font-medium">PSS</th>
                     {isDiferencial && <th className="pb-2 font-medium">Estado</th>}
                     {isDiferencial && <th className="pb-2 font-medium">Acción</th>}
                   </tr>
@@ -270,6 +286,15 @@ export default async function ContratoDetailPage({
                             />
                           ) : (
                             <span className="text-xs text-neutral-400">No aplica</span>
+                          )}
+                        </td>
+                        <td className="py-2">
+                          {lot.type !== "FISICO" ? (
+                            <span className="text-xs text-neutral-400">No aplica</span>
+                          ) : (
+                            <Badge variant={pssVariant[summarizePssStatus([lot]).tone]}>
+                              {summarizePssStatus([lot]).label}
+                            </Badge>
                           )}
                         </td>
                         {isDiferencial && (

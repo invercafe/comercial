@@ -35,6 +35,9 @@ export default async function DashboardLayout({
               <Link href="/correos" className="hover:text-neutral-900">
                 Correos
               </Link>
+              <Link href="/pss" className="hover:text-neutral-900">
+                PSS
+              </Link>
               {role === "ADMIN" && (
                 <Link href="/usuarios" className="hover:text-neutral-900">
                   Usuarios
