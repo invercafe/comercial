@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sortListOptionValues } from "@/lib/list-categories";
 
 const createOptionSchema = z.object({
   category: z.string().min(1),
@@ -19,10 +20,19 @@ export async function GET(req: Request) {
 
   const options = await prisma.listOption.findMany({
     where: { category, active: true },
-    orderBy: { value: "asc" },
   });
 
-  return NextResponse.json(options);
+  if (!category) return NextResponse.json(options);
+
+  const order = sortListOptionValues(
+    category,
+    options.map((o) => o.value)
+  );
+  const sorted = order
+    .map((value) => options.find((o) => o.value === value))
+    .filter((o): o is (typeof options)[number] => o !== undefined);
+
+  return NextResponse.json(sorted);
 }
 
 export async function POST(req: Request) {

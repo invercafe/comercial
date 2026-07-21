@@ -31,6 +31,8 @@ export function LotPssTracker({
   const router = useRouter();
   const [registeringNew, setRegisteringNew] = useState(false);
   const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
+  const [editingSentDate, setEditingSentDate] = useState(false);
+  const [sentDateValue, setSentDateValue] = useState("");
   const [editingDhl, setEditingDhl] = useState(false);
   const [dhl, setDhl] = useState("");
   const [showHistory, setShowHistory] = useState(false);
@@ -77,6 +79,28 @@ export function LotPssTracker({
       return;
     }
     setEditingDhl(false);
+    setEditingSentDate(false);
+    router.refresh();
+  }
+
+  async function voidManagement() {
+    if (
+      !confirm(
+        "¿Anular toda la gestión de PSS de este lote? Se borrará el historial de envíos y quedará como \"Por enviar\"."
+      )
+    )
+      return;
+    setLoading("anular");
+    setError("");
+    const res = await fetch(`/api/contratos/${contractId}/lotes/${lotId}/pss/envios`, {
+      method: "DELETE",
+    });
+    setLoading(null);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(typeof data?.error === "string" ? data.error : "No se pudo anular");
+      return;
+    }
     router.refresh();
   }
 
@@ -135,8 +159,43 @@ export function LotPssTracker({
               Registrar envío
             </button>
           </div>
+        ) : editingSentDate ? (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <Input
+                type="date"
+                value={sentDateValue}
+                onChange={(e) => setSentDateValue(e.target.value)}
+                className="w-36"
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={loading !== null}
+                onClick={() => patchShipment({ sentDate: sentDateValue }, "fecha")}
+              >
+                {loading === "fecha" ? "..." : "Guardar"}
+              </Button>
+              <button
+                type="button"
+                className="text-xs text-neutral-400"
+                onClick={() => setEditingSentDate(false)}
+              >
+                cancelar
+              </button>
+            </div>
+            {error && <p className="text-xs text-red-600">{error}</p>}
+          </div>
         ) : (
-          <Badge variant="green">Enviado {latest.sentDate}</Badge>
+          <button
+            type="button"
+            onClick={() => {
+              setSentDateValue(latest.sentDate);
+              setEditingSentDate(true);
+            }}
+          >
+            <Badge variant="green">Enviado {latest.sentDate}</Badge>
+          </button>
         )}
       </td>
       <td className="px-4 py-2">
@@ -197,14 +256,32 @@ export function LotPssTracker({
           {!latest ? (
             <span className="text-xs text-neutral-400">—</span>
           ) : latest.approvalStatus === "APROBADO" ? (
-            <Badge variant="green">
-              Aprobado {latest.approvalDate ? `(${latest.approvalDate})` : ""}
-            </Badge>
+            <>
+              <Badge variant="green">
+                Aprobado {latest.approvalDate ? `(${latest.approvalDate})` : ""}
+              </Badge>
+              <button
+                type="button"
+                disabled={loading !== null}
+                className="text-left text-xs text-blue-600 hover:underline"
+                onClick={() => patchShipment({ approvalStatus: null }, "reversar")}
+              >
+                {loading === "reversar" ? "..." : "Reversar"}
+              </button>
+            </>
           ) : latest.approvalStatus === "RECHAZADO" ? (
             <>
               <Badge variant="red">
                 Rechazado {latest.approvalDate ? `(${latest.approvalDate})` : ""}
               </Badge>
+              <button
+                type="button"
+                disabled={loading !== null}
+                className="text-left text-xs text-blue-600 hover:underline"
+                onClick={() => patchShipment({ approvalStatus: null }, "reversar")}
+              >
+                {loading === "reversar" ? "..." : "Reversar"}
+              </button>
               {!registeringNew && (
                 <button
                   type="button"
@@ -255,6 +332,16 @@ export function LotPssTracker({
                 </li>
               ))}
             </ul>
+          )}
+          {latest && (
+            <button
+              type="button"
+              disabled={loading !== null}
+              className="text-left text-xs text-neutral-400 hover:text-red-600 hover:underline"
+              onClick={voidManagement}
+            >
+              {loading === "anular" ? "..." : "Anular gestión"}
+            </button>
           )}
         </div>
       </td>

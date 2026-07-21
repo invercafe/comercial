@@ -4,8 +4,9 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const updateShipmentSchema = z.object({
+  sentDate: z.string().min(1).optional(),
   dhlTracking: z.string().min(1).optional(),
-  approvalStatus: z.enum(["APROBADO", "RECHAZADO"]).optional(),
+  approvalStatus: z.enum(["APROBADO", "RECHAZADO"]).nullable().optional(),
 });
 
 export async function PATCH(
@@ -31,21 +32,24 @@ export async function PATCH(
   if (!shipment || shipment.lotId !== lotId || shipment.lot.contractId !== id) {
     return NextResponse.json({ error: "Envío no encontrado" }, { status: 404 });
   }
-  if (shipment.approvalStatus) {
-    return NextResponse.json(
-      { error: "Este envío ya fue resuelto" },
-      { status: 409 }
-    );
-  }
 
+  // Todo el registro se puede corregir o reversar en cualquier momento: la
+  // fecha, la guía DHL, y la decisión de aprobación (incluso deshacerla,
+  // enviando approvalStatus: null, para volver a "pendiente de aprobación").
   const updated = await prisma.pssShipment.update({
     where: { id: shipmentId },
     data: {
+      sentDate: parsed.data.sentDate !== undefined ? new Date(parsed.data.sentDate) : undefined,
       dhlTracking:
         parsed.data.dhlTracking !== undefined ? parsed.data.dhlTracking : undefined,
       approvalStatus:
         parsed.data.approvalStatus !== undefined ? parsed.data.approvalStatus : undefined,
-      approvalDate: parsed.data.approvalStatus !== undefined ? new Date() : undefined,
+      approvalDate:
+        parsed.data.approvalStatus !== undefined
+          ? parsed.data.approvalStatus !== null
+            ? new Date()
+            : null
+          : undefined,
     },
   });
 

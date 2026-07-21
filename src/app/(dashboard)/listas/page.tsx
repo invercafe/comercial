@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { LIST_CATEGORIES } from "@/lib/list-categories";
+import { LIST_CATEGORIES, sortListOptionValues } from "@/lib/list-categories";
 import { ListCategoryManager } from "@/components/forms/list-category-manager";
 import { ClientListManager } from "@/components/forms/client-list-manager";
 
@@ -7,7 +7,6 @@ export default async function ListasPage() {
   const [options, clients] = await Promise.all([
     prisma.listOption.findMany({
       where: { active: true },
-      orderBy: { value: "asc" },
     }),
     prisma.client.findMany({
       orderBy: { name: "asc" },
@@ -34,16 +33,24 @@ export default async function ListasPage() {
             contractCount: c._count.contracts,
           }))}
         />
-        {LIST_CATEGORIES.map(({ category, label }) => (
-          <ListCategoryManager
-            key={category}
-            category={category}
-            label={label}
-            options={options
-              .filter((o) => o.category === category)
-              .map((o) => ({ id: o.id, value: o.value }))}
-          />
-        ))}
+        {LIST_CATEGORIES.map(({ category, label }) => {
+          const categoryOptions = options.filter((o) => o.category === category);
+          const sortedValues = sortListOptionValues(
+            category,
+            categoryOptions.map((o) => o.value)
+          );
+          return (
+            <ListCategoryManager
+              key={category}
+              category={category}
+              label={label}
+              options={sortedValues.map((value) => {
+                const match = categoryOptions.find((o) => o.value === value)!;
+                return { id: match.id, value: match.value };
+              })}
+            />
+          );
+        })}
       </div>
     </div>
   );

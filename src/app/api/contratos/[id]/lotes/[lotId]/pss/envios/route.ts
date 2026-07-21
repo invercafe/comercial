@@ -60,3 +60,24 @@ export async function POST(
 
   return NextResponse.json(shipment, { status: 201 });
 }
+
+/** Anula toda la gestión de PSS del lote (borra su historial de envíos) para volver a "Por enviar". */
+export async function DELETE(
+  _req: Request,
+  { params }: { params: Promise<{ id: string; lotId: string }> }
+) {
+  const session = await auth();
+  if (!session) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  const { id, lotId } = await params;
+  const lot = await prisma.contractLot.findUnique({ where: { id: lotId } });
+  if (!lot || lot.contractId !== id) {
+    return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
+  }
+
+  await prisma.pssShipment.deleteMany({ where: { lotId } });
+
+  return NextResponse.json({ ok: true });
+}

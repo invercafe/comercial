@@ -20,7 +20,7 @@ const LIST_OPTIONS: Record<string, string[]> = {
   ],
   SHIPPING_HALF: ["1", "2"],
   PORT: ["Buenaventura", "Cartagena", "Santa Marta"],
-  FUTURE_POSITION: ["Mar", "May", "Jul", "Sep", "Dec"],
+  FUTURE_POSITION: ["mar-kch", "may-kck", "jul-kcn", "sep-kcu", "dec-kcz"],
 };
 
 async function main() {

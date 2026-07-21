@@ -143,7 +143,7 @@ export default async function ContratoDetailPage({
             {isDiferencial && contract.futurePosition && (
               <>
                 <br />
-                <span className="text-neutral-500">vs. NY KC {contract.futurePosition}</span>
+                <span className="text-neutral-500">vs. NY {contract.futurePosition}</span>
               </>
             )}
           </CardContent>
