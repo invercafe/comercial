@@ -45,18 +45,14 @@ export async function PATCH(
     data: {
       fixedPrice: parsed.data.fixedPrice,
       fixedDate: new Date(parsed.data.fixedDate),
-      approvalStatus: "PENDIENTE",
-      approvedById: null,
-      approvedAt: null,
-      approvalComment: null,
     },
   });
 
   await recomputeContractStatus(id);
 
   await notifyInternalTeam(
-    `Fijación editada, pendiente de aprobación: ${fixation.contract.contractNumber}`,
-    `Se editó una fijación a ${parsed.data.fixedPrice} usd cents/lb sobre el contrato ${fixation.contract.contractNumber} y quedó pendiente de aprobación nuevamente.`
+    `Fijación editada: ${fixation.contract.contractNumber}`,
+    `Se editó una fijación a ${parsed.data.fixedPrice} usd cents/lb sobre el contrato ${fixation.contract.contractNumber}.`
   );
 
   return NextResponse.json({ ok: true });

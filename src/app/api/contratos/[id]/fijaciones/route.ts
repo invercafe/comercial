@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
+import { recomputeContractStatus } from "@/lib/contracts";
 
 const createFixationSchema = z.object({
   fixedQuantity: z.coerce.number().positive(),
@@ -35,13 +36,6 @@ export async function POST(
     return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });
   }
 
-  if (contract.approvalStatus !== "APROBADO") {
-    return NextResponse.json(
-      { error: "El contrato debe estar aprobado antes de registrar fijaciones" },
-      { status: 400 }
-    );
-  }
-
   if (contract.priceType !== "DIFERENCIAL") {
     return NextResponse.json(
       { error: "Solo los contratos con precio diferencial requieren fijaciones" },
@@ -68,14 +62,16 @@ export async function POST(
       fixedPrice: parsed.data.fixedPrice,
       fixedDate: new Date(parsed.data.fixedDate),
       notes: parsed.data.notes,
-      approvalStatus: "PENDIENTE",
+      approvalStatus: "APROBADO",
       createdById: session.user.id,
     },
   });
 
+  await recomputeContractStatus(id);
+
   await notifyInternalTeam(
-    `Nueva fijación pendiente de aprobación: ${contract.contractNumber}`,
-    `Se registró una fijación de ${parsed.data.fixedQuantity} unidades a ${parsed.data.fixedPrice} usd cents/lb sobre el contrato ${contract.contractNumber} y está pendiente de aprobación.`
+    `Nueva fijación registrada: ${contract.contractNumber}`,
+    `Se registró una fijación de ${parsed.data.fixedQuantity} unidades a ${parsed.data.fixedPrice} usd cents/lb sobre el contrato ${contract.contractNumber}.`
   );
 
   return NextResponse.json(fixation, { status: 201 });

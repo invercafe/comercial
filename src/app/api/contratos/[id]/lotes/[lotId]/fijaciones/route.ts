@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
+import { recomputeContractStatus } from "@/lib/contracts";
 
 const createLotFixationSchema = z.object({
   fixedPrice: z.coerce.number().positive(),
@@ -30,12 +31,6 @@ export async function POST(
   if (!contract) {
     return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });
   }
-  if (contract.approvalStatus !== "APROBADO") {
-    return NextResponse.json(
-      { error: "El contrato debe estar aprobado antes de registrar fijaciones" },
-      { status: 400 }
-    );
-  }
 
   const lot = await prisma.contractLot.findUnique({
     where: { id: lotId },
@@ -45,9 +40,7 @@ export async function POST(
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
   }
 
-  const hasActiveFixation = lot.fixations.some(
-    (f) => f.approvalStatus === "PENDIENTE" || f.approvalStatus === "APROBADO"
-  );
+  const hasActiveFixation = lot.fixations.some((f) => f.approvalStatus !== "RECHAZADO");
   if (hasActiveFixation) {
     return NextResponse.json(
       { error: "Este lote ya tiene una fijación vigente" },
@@ -63,14 +56,16 @@ export async function POST(
       fixedPrice: parsed.data.fixedPrice,
       fixedDate: new Date(parsed.data.fixedDate),
       notes: parsed.data.notes,
-      approvalStatus: "PENDIENTE",
+      approvalStatus: "APROBADO",
       createdById: session.user.id,
     },
   });
 
+  await recomputeContractStatus(id);
+
   await notifyInternalTeam(
-    `Nueva fijación pendiente de aprobación: ${contract.contractNumber} (lote ${lot.lotNumber})`,
-    `Se registró una fijación de ${parsed.data.fixedPrice} usd cents/lb para el lote ${lot.lotNumber} del contrato ${contract.contractNumber} y está pendiente de aprobación.`
+    `Nueva fijación registrada: ${contract.contractNumber} (lote ${lot.lotNumber})`,
+    `Se registró una fijación de ${parsed.data.fixedPrice} usd cents/lb para el lote ${lot.lotNumber} del contrato ${contract.contractNumber}.`
   );
 
   return NextResponse.json(fixation, { status: 201 });
