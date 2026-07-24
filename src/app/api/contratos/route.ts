@@ -8,8 +8,7 @@ import { calculateContractTotals } from "@/lib/contract-calculations";
 const createContractSchema = z
   .object({
     contractNumber: z.string().min(1),
-    clientId: z.string().min(1).optional(),
-    newClientName: z.string().min(1).optional(),
+    client: z.string().min(1),
     contractDate: z.string().min(1),
     sellerRef: z.string().optional(),
     buyerRef: z.string().optional(),
@@ -65,7 +64,7 @@ export async function GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
-  const clientId = searchParams.get("clientId") ?? undefined;
+  const client = searchParams.get("client") ?? undefined;
   const quality = searchParams.get("quality") ?? undefined;
   const status = searchParams.get("status") ?? undefined;
   const from = searchParams.get("from") ?? undefined;
@@ -73,7 +72,7 @@ export async function GET(req: Request) {
 
   const contracts = await prisma.contract.findMany({
     where: {
-      clientId: clientId || undefined,
+      client: client || undefined,
       quality: quality ? { contains: quality } : undefined,
       status: (status as never) || undefined,
       contractDate: {
@@ -81,7 +80,7 @@ export async function GET(req: Request) {
         lte: to ? new Date(to) : undefined,
       },
     },
-    include: { client: true, fixations: true },
+    include: { fixations: true },
     orderBy: { contractDate: "desc" },
   });
 
@@ -102,18 +101,6 @@ export async function POST(req: Request) {
 
   const data = parsed.data;
 
-  let clientId = data.clientId;
-  if (!clientId && data.newClientName) {
-    const client = await prisma.client.create({
-      data: { name: data.newClientName },
-    });
-    clientId = client.id;
-  }
-
-  if (!clientId) {
-    return NextResponse.json({ error: "Debes indicar un cliente" }, { status: 400 });
-  }
-
   const existing = await prisma.contract.findUnique({
     where: { contractNumber: data.contractNumber },
   });
@@ -127,7 +114,7 @@ export async function POST(req: Request) {
   const contract = await prisma.contract.create({
     data: {
       contractNumber: data.contractNumber,
-      clientId,
+      client: data.client,
       contractDate: new Date(data.contractDate),
       sellerRef: data.sellerRef,
       buyerRef: data.buyerRef,

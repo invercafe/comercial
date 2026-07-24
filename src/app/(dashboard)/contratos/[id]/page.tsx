@@ -30,7 +30,6 @@ export default async function ContratoDetailPage({
   const contract = await prisma.contract.findUnique({
     where: { id },
     include: {
-      client: true,
       fixations: { orderBy: { fixedDate: "asc" } },
       lots: {
         include: {
@@ -75,7 +74,7 @@ export default async function ContratoDetailPage({
           <h1 className="text-xl font-semibold text-neutral-900">
             {contract.contractNumber}
           </h1>
-          <p className="text-sm text-neutral-500">{contract.client.name}</p>
+          <p className="text-sm text-neutral-500">{contract.client}</p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={displayContractStatus(contract.status).variant}>

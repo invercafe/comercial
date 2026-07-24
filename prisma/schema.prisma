@@ -45,19 +45,10 @@ model User {
   fixationsApproved Fixation[] @relation("FixationApprovedBy")
 }
 
-model Client {
-  id        String     @id @default(cuid())
-  name      String
-  contact   String?
-  createdAt DateTime   @default(now())
-  contracts Contract[]
-}
-
 model Contract {
   id             String   @id @default(cuid())
   contractNumber String   @unique
-  clientId       String
-  client         Client   @relation(fields: [clientId], references: [id])
+  client         String
   contractDate   DateTime
 
   sellerRef String?

@@ -20,7 +20,7 @@ import { getShippingMonths } from "@/lib/shipping-months";
 type ContractForEdit = {
   id: string;
   contractNumber: string;
-  clientId: string;
+  client: string;
   contractDate: string;
   sellerRef: string;
   buyerRef: string;
@@ -49,11 +49,9 @@ type ContractForEdit = {
 
 export function EditContractForm({
   contract,
-  clients,
   hasLots,
 }: {
   contract: ContractForEdit;
-  clients: { id: string; name: string }[];
   hasLots: boolean;
 }) {
   const router = useRouter();
@@ -65,7 +63,7 @@ export function EditContractForm({
   );
   const [form, setForm] = useState({
     contractNumber: contract.contractNumber,
-    clientId: contract.clientId,
+    client: contract.client,
     contractDate: contract.contractDate,
     sellerRef: contract.sellerRef,
     buyerRef: contract.buyerRef,
@@ -221,17 +219,12 @@ export function EditContractForm({
 
             <div className="flex flex-col gap-1.5">
               <Label>Cliente</Label>
-              <Select
+              <EditableSelect
+                category="CLIENTE"
+                value={form.client}
+                onChange={(v) => update("client", v)}
                 required
-                value={form.clientId}
-                onChange={(e) => update("clientId", e.target.value)}
-              >
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">

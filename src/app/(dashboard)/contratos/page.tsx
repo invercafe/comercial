@@ -29,14 +29,17 @@ export default async function ContratosPage({
   searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
   const params = await searchParams;
-  const clients = await prisma.client.findMany({ orderBy: { name: "asc" } });
+  const clientOptions = await prisma.listOption.findMany({
+    where: { category: "CLIENTE", active: true },
+    orderBy: { value: "asc" },
+  });
   const shippingMonths = getShippingMonths();
 
   const lotFilter = params.status === "FIJADOS" || params.status === "POR_FIJAR" ? params.status : undefined;
 
   const contracts = await prisma.contract.findMany({
     where: {
-      clientId: params.clientId || undefined,
+      client: params.client || undefined,
       quality: params.quality ? { contains: params.quality } : undefined,
       shippingMonth: params.shippingMonth || undefined,
       contractDate: {
@@ -45,7 +48,6 @@ export default async function ContratosPage({
       },
     },
     include: {
-      client: true,
       fixations: { include: { lot: true } },
       lots: {
         include: {
@@ -80,7 +82,7 @@ export default async function ContratosPage({
       id: c.id,
       contractDate: c.contractDate.toISOString().slice(0, 10),
       contractNumber: c.contractNumber,
-      client: c.client.name,
+      client: c.client,
       quality: c.quality ?? "",
       quantity: c.quantity,
       kgPerUnit: c.kgPerUnit,
@@ -136,11 +138,11 @@ export default async function ContratosPage({
       <form className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-3">
         <div className="flex flex-col gap-1">
           <label className="text-xs text-neutral-500">Cliente</label>
-          <Select name="clientId" defaultValue={params.clientId ?? ""} className="w-48">
+          <Select name="client" defaultValue={params.client ?? ""} className="w-48">
             <option value="">Todos</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
+            {clientOptions.map((c) => (
+              <option key={c.id} value={c.value}>
+                {c.value}
               </option>
             ))}
           </Select>

@@ -18,7 +18,6 @@ export async function GET(
   const contract = await prisma.contract.findUnique({
     where: { id },
     include: {
-      client: true,
       fixations: { orderBy: { fixedDate: "asc" } },
     },
   });
@@ -33,8 +32,7 @@ export async function GET(
 const updateContractSchema = z
   .object({
     contractNumber: z.string().min(1),
-    clientId: z.string().min(1).optional(),
-    newClientName: z.string().min(1).optional(),
+    client: z.string().min(1),
     contractDate: z.string().min(1),
     sellerRef: z.string().optional(),
     buyerRef: z.string().optional(),
@@ -110,17 +108,6 @@ export async function PATCH(
   const data = parsed.data;
   const hasLots = existing.lots.length > 0;
 
-  let clientId = data.clientId;
-  if (!clientId && data.newClientName) {
-    const client = await prisma.client.create({
-      data: { name: data.newClientName },
-    });
-    clientId = client.id;
-  }
-  if (!clientId) {
-    return NextResponse.json({ error: "Debes indicar un cliente" }, { status: 400 });
-  }
-
   if (data.contractNumber !== existing.contractNumber) {
     const conflict = await prisma.contract.findUnique({
       where: { contractNumber: data.contractNumber },
@@ -151,7 +138,7 @@ export async function PATCH(
     where: { id },
     data: {
       contractNumber: data.contractNumber,
-      clientId,
+      client: data.client,
       contractDate: new Date(data.contractDate),
       sellerRef: data.sellerRef,
       buyerRef: data.buyerRef,

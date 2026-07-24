@@ -8,10 +8,7 @@ export default async function EditarContratoPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [contract, clients] = await Promise.all([
-    prisma.contract.findUnique({ where: { id }, include: { lots: true } }),
-    prisma.client.findMany({ orderBy: { name: "asc" } }),
-  ]);
+  const contract = await prisma.contract.findUnique({ where: { id }, include: { lots: true } });
 
   if (!contract) notFound();
 
@@ -22,11 +19,10 @@ export default async function EditarContratoPage({
       </h1>
       <EditContractForm
         hasLots={contract.lots.length > 0}
-        clients={clients.map((c) => ({ id: c.id, name: c.name }))}
         contract={{
           id: contract.id,
           contractNumber: contract.contractNumber,
-          clientId: contract.clientId,
+          client: contract.client,
           contractDate: contract.contractDate.toISOString().slice(0, 10),
           sellerRef: contract.sellerRef ?? "",
           buyerRef: contract.buyerRef ?? "",

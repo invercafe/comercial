@@ -17,21 +17,15 @@ import {
 import { getFuturePositions } from "@/lib/futures";
 import { getShippingMonths } from "@/lib/shipping-months";
 
-export function NewContractForm({
-  clients,
-}: {
-  clients: { id: string; name: string }[];
-}) {
+export function NewContractForm() {
   const router = useRouter();
-  const [useNewClient, setUseNewClient] = useState(clients.length === 0);
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [touchedUnidadesPorContenedor, setTouchedUnidadesPorContenedor] = useState(false);
   const [form, setForm] = useState({
     contractNumber: "",
-    clientId: clients[0]?.id ?? "",
-    newClientName: "",
+    client: "",
     contractDate: "",
     sellerRef: "",
     buyerRef: "",
@@ -126,8 +120,6 @@ export function NewContractForm({
 
     const payload = {
       ...form,
-      clientId: useNewClient ? undefined : form.clientId,
-      newClientName: useNewClient ? form.newClientName : undefined,
       pdfUrl,
     };
 
@@ -178,36 +170,13 @@ export function NewContractForm({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <Label>Cliente</Label>
-                <button
-                  type="button"
-                  className="text-xs text-blue-600 hover:underline"
-                  onClick={() => setUseNewClient((v) => !v)}
-                >
-                  {useNewClient ? "Elegir cliente existente" : "+ Nuevo cliente"}
-                </button>
-              </div>
-              {useNewClient ? (
-                <Input
-                  placeholder="Nombre del nuevo cliente"
-                  required
-                  value={form.newClientName}
-                  onChange={(e) => update("newClientName", e.target.value)}
-                />
-              ) : (
-                <Select
-                  required
-                  value={form.clientId}
-                  onChange={(e) => update("clientId", e.target.value)}
-                >
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
+              <Label>Cliente</Label>
+              <EditableSelect
+                category="CLIENTE"
+                value={form.client}
+                onChange={(v) => update("client", v)}
+                required
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
