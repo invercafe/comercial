@@ -30,7 +30,7 @@ export async function POST(
 
   const contract = await prisma.contract.findUnique({
     where: { id },
-    include: { client: true, fixations: true },
+    include: { fixations: true },
   });
   if (!contract) {
     return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });

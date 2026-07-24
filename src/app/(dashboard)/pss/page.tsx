@@ -5,7 +5,6 @@ export default async function PssPage() {
   const contracts = await prisma.contract.findMany({
     where: { lots: { some: { type: "FISICO" } } },
     include: {
-      client: true,
       lots: {
         where: { type: "FISICO" },
         orderBy: { lotNumber: "asc" },
@@ -20,7 +19,7 @@ export default async function PssPage() {
       contracts={contracts.map((contract) => ({
         id: contract.id,
         contractNumber: contract.contractNumber,
-        clientName: contract.client.name,
+        clientName: contract.client,
         quality: contract.quality,
         pssRequired: contract.pssRequired,
         pssGrams: contract.pssGrams,
