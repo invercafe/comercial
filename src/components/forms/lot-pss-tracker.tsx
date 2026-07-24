@@ -36,6 +36,7 @@ export function LotPssTracker({
   const [editingDhl, setEditingDhl] = useState(false);
   const [dhl, setDhl] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  const [confirmingVoid, setConfirmingVoid] = useState(false);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -84,12 +85,7 @@ export function LotPssTracker({
   }
 
   async function voidManagement() {
-    if (
-      !confirm(
-        "¿Anular toda la gestión de PSS de este lote? Se borrará el historial de envíos y quedará como \"Por enviar\"."
-      )
-    )
-      return;
+    setConfirmingVoid(false);
     setLoading("anular");
     setError("");
     const res = await fetch(`/api/contratos/${contractId}/lotes/${lotId}/pss/envios`, {
@@ -333,16 +329,35 @@ export function LotPssTracker({
               ))}
             </ul>
           )}
-          {latest && (
-            <button
-              type="button"
-              disabled={loading !== null}
-              className="text-left text-xs text-neutral-400 hover:text-red-600 hover:underline"
-              onClick={voidManagement}
-            >
-              {loading === "anular" ? "..." : "Anular gestión"}
-            </button>
-          )}
+          {latest &&
+            (confirmingVoid ? (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-neutral-500">¿Anular y borrar historial?</span>
+                <button
+                  type="button"
+                  disabled={loading !== null}
+                  className="font-medium text-red-600 hover:underline"
+                  onClick={voidManagement}
+                >
+                  {loading === "anular" ? "..." : "Sí, anular"}
+                </button>
+                <button
+                  type="button"
+                  className="text-neutral-400 hover:underline"
+                  onClick={() => setConfirmingVoid(false)}
+                >
+                  cancelar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="text-left text-xs text-neutral-400 hover:text-red-600 hover:underline"
+                onClick={() => setConfirmingVoid(true)}
+              >
+                Anular gestión
+              </button>
+            ))}
         </div>
       </td>
     </>
