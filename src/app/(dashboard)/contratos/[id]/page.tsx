@@ -1,27 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { canApprove } from "@/lib/permissions";
 import {
   calculateContractTotals,
   displayContractStatus,
+  formatDiferencial,
   summarizePssStatus,
 } from "@/lib/contract-calculations";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NewFixationForm } from "@/components/forms/new-fixation-form";
-import { ContractApprovalActions } from "@/components/forms/contract-approval-actions";
-import { FixationApprovalActions } from "@/components/forms/fixation-approval-actions";
-import { LotFixationForm } from "@/components/forms/lot-fixation-form";
 import { EditFixationForm } from "@/components/forms/edit-fixation-form";
-import { IcoLotNumberAssigner } from "@/components/forms/ico-lot-number-assigner";
-
-const approvalVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
-  PENDIENTE: "yellow",
-  APROBADO: "green",
-  RECHAZADO: "red",
-};
+import { LotsTable } from "@/components/forms/lots-table";
 
 const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
   neutral: "gray",
@@ -36,8 +26,6 @@ export default async function ContratoDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const session = await auth();
-  const userCanApprove = canApprove(session?.user?.role);
 
   const contract = await prisma.contract.findUnique({
     where: { id },
@@ -58,23 +46,19 @@ export default async function ContratoDetailPage({
 
   const isDiferencial = contract.priceType === "DIFERENCIAL";
   const hasLots = contract.lots.length > 0;
-  const approvedFixations = contract.fixations.filter((f) => f.approvalStatus === "APROBADO");
-  const pendingFixations = contract.fixations.filter((f) => f.approvalStatus !== "APROBADO");
+  const fixations = contract.fixations.filter((f) => f.approvalStatus !== "RECHAZADO");
 
-  const lotFixations = contract.lots.flatMap((l) => l.fixations);
-  const approvedLotFixations = lotFixations.filter((f) => f.approvalStatus === "APROBADO");
+  const lotFixations = contract.lots
+    .flatMap((l) => l.fixations)
+    .filter((f) => f.approvalStatus !== "RECHAZADO");
   const weightedAverage =
-    approvedLotFixations.length > 0
-      ? approvedLotFixations.reduce((sum, f) => sum + f.fixedPrice, 0) /
-        approvedLotFixations.length
+    lotFixations.length > 0
+      ? lotFixations.reduce((sum, f) => sum + f.fixedPrice, 0) / lotFixations.length
       : null;
   const invoiceTotal = weightedAverage !== null ? weightedAverage + contract.price : null;
 
-  const fixedQuantity = approvedFixations.reduce((sum, f) => sum + f.fixedQuantity, 0);
-  const committed = contract.fixations
-    .filter((f) => f.approvalStatus !== "RECHAZADO")
-    .reduce((sum, f) => sum + f.fixedQuantity, 0);
-  const remaining = contract.quantity - committed;
+  const fixedQuantity = fixations.reduce((sum, f) => sum + f.fixedQuantity, 0);
+  const remaining = contract.quantity - fixedQuantity;
 
   const totals = calculateContractTotals({
     quantity: contract.quantity,
@@ -94,9 +78,6 @@ export default async function ContratoDetailPage({
           <p className="text-sm text-neutral-500">{contract.client.name}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant={approvalVariant[contract.approvalStatus]}>
-            {contract.approvalStatus}
-          </Badge>
           <Badge variant={displayContractStatus(contract.status).variant}>
             {displayContractStatus(contract.status).label}
           </Badge>
@@ -108,10 +89,6 @@ export default async function ContratoDetailPage({
           </Link>
         </div>
       </div>
-
-      {contract.approvalStatus === "PENDIENTE" && userCanApprove && (
-        <ContractApprovalActions contractId={contract.id} />
-      )}
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Card>
@@ -139,7 +116,9 @@ export default async function ContratoDetailPage({
             <CardTitle>Precio</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-neutral-900">
-            {contract.priceType === "FIJO" ? "Fijo" : "Diferencial"}: {contract.price.toFixed(2)} usd cents/lb
+            {contract.priceType === "FIJO"
+              ? `Fijo: ${contract.price.toFixed(2)} usd cents/lb`
+              : `Diferencial: ${formatDiferencial(contract.price)} usd cents/lb`}
             {isDiferencial && contract.futurePosition && (
               <>
                 <br />
@@ -157,7 +136,7 @@ export default async function ContratoDetailPage({
           <CardContent className="text-sm text-neutral-900">
             {isDiferencial
               ? hasLots
-                ? `${approvedLotFixations.length} / ${contract.lots.length - approvedLotFixations.length}`
+                ? `${lotFixations.length} / ${contract.lots.length - lotFixations.length}`
                 : `${fixedQuantity} / ${remaining} unidades`
               : contract.packingType || "—"}
           </CardContent>
@@ -251,7 +230,7 @@ export default async function ContratoDetailPage({
                   <CardTitle>Diferencial</CardTitle>
                 </CardHeader>
                 <CardContent className="text-sm text-neutral-900">
-                  {contract.price.toFixed(2)} usd cents/lb
+                  {formatDiferencial(contract.price)} usd cents/lb
                 </CardContent>
               </Card>
               <Card>
@@ -270,106 +249,38 @@ export default async function ContratoDetailPage({
               <CardTitle>Lotes</CardTitle>
             </CardHeader>
             <CardContent>
-              <table className="w-full text-sm">
-                <thead className="text-left text-neutral-500">
-                  <tr>
-                    <th className="pb-2 font-medium">Lote</th>
-                    <th className="pb-2 font-medium">Tipo</th>
-                    <th className="pb-2 font-medium">Nº ICO</th>
-                    <th className="pb-2 font-medium">PSS</th>
-                    {isDiferencial && <th className="pb-2 font-medium">Estado</th>}
-                    {isDiferencial && <th className="pb-2 font-medium">Acción</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {contract.lots.map((lot) => {
-                    const approved = lot.fixations.find((f) => f.approvalStatus === "APROBADO");
-                    const pending = lot.fixations.find((f) => f.approvalStatus === "PENDIENTE");
-                    return (
-                      <tr key={lot.id} className="border-t border-neutral-100">
-                        <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
-                        <td className="py-2 text-neutral-600">
-                          {lot.type === "FISICO" ? "Físico" : "Adicional"}
-                        </td>
-                        <td className="py-2">
-                          {lot.type === "FISICO" ? (
-                            <IcoLotNumberAssigner
-                              contractId={contract.id}
-                              lotId={lot.id}
-                              icoLotNumber={lot.icoLotNumber}
-                            />
-                          ) : (
-                            <span className="text-xs text-neutral-400">No aplica</span>
-                          )}
-                        </td>
-                        <td className="py-2">
-                          {lot.type !== "FISICO" ? (
-                            <span className="text-xs text-neutral-400">No aplica</span>
-                          ) : (
-                            <Badge
-                              variant={
-                                pssVariant[summarizePssStatus(contract.pssRequired, [lot]).tone]
-                              }
-                            >
-                              {summarizePssStatus(contract.pssRequired, [lot]).label}
-                            </Badge>
-                          )}
-                        </td>
-                        {isDiferencial && (
-                          <td className="py-2 text-neutral-600">
-                            {approved ? (
-                              <Badge variant="green">
-                                Fijado a {approved.fixedPrice.toFixed(2)} (
-                                {approved.fixedDate.toISOString().slice(0, 10)})
-                              </Badge>
-                            ) : pending ? (
-                              <Badge variant="yellow">
-                                Pendiente a {pending.fixedPrice.toFixed(2)} (
-                                {pending.fixedDate.toISOString().slice(0, 10)})
-                              </Badge>
-                            ) : (
-                              <Badge variant="gray">Sin fijar</Badge>
-                            )}
-                          </td>
-                        )}
-                        {isDiferencial && (
-                          <td className="py-2">
-                            {contract.approvalStatus !== "APROBADO" ? (
-                              <span className="text-xs text-neutral-400">
-                                Contrato sin aprobar
-                              </span>
-                            ) : approved ? (
-                              <EditFixationForm
-                                contractId={contract.id}
-                                fixationId={approved.id}
-                                fixedPrice={approved.fixedPrice}
-                                fixedDate={approved.fixedDate.toISOString().slice(0, 10)}
-                              />
-                            ) : pending ? (
-                              <div className="flex items-center gap-2">
-                                {userCanApprove && (
-                                  <FixationApprovalActions
-                                    contractId={contract.id}
-                                    fixationId={pending.id}
-                                  />
-                                )}
-                                <EditFixationForm
-                                  contractId={contract.id}
-                                  fixationId={pending.id}
-                                  fixedPrice={pending.fixedPrice}
-                                  fixedDate={pending.fixedDate.toISOString().slice(0, 10)}
-                                />
-                              </div>
-                            ) : (
-                              <LotFixationForm contractId={contract.id} lotId={lot.id} />
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <LotsTable
+                contractId={contract.id}
+                contractQuantity={contract.quantity}
+                contractKgPerUnit={contract.kgPerUnit}
+                contractPort={contract.port}
+                isDiferencial={isDiferencial}
+                lots={contract.lots.map((lot) => {
+                  const fixation = lot.fixations.find((f) => f.approvalStatus !== "RECHAZADO");
+                  const blockers: string[] = [];
+                  if (lot.fixations.length > 0) blockers.push("fijación");
+                  if (lot.icoLotNumber) blockers.push("número ICO");
+                  if (lot.pssShipments.length > 0) blockers.push("historial de PSS");
+                  return {
+                    id: lot.id,
+                    lotNumber: lot.lotNumber,
+                    type: lot.type,
+                    unidades: lot.unidades,
+                    containerSize: lot.containerSize,
+                    port: lot.port,
+                    icoLotNumber: lot.icoLotNumber,
+                    pssStatus: summarizePssStatus(contract.pssRequired, [lot]),
+                    fixation: fixation
+                      ? {
+                          id: fixation.id,
+                          fixedPrice: fixation.fixedPrice,
+                          fixedDate: fixation.fixedDate.toISOString().slice(0, 10),
+                        }
+                      : null,
+                    blockers,
+                  };
+                })}
+              />
             </CardContent>
           </Card>
         </>
@@ -379,11 +290,11 @@ export default async function ContratoDetailPage({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Fijaciones aprobadas</CardTitle>
+              <CardTitle>Fijaciones registradas</CardTitle>
             </CardHeader>
             <CardContent>
-              {approvedFixations.length === 0 ? (
-                <p className="text-sm text-neutral-400">Sin fijaciones aprobadas</p>
+              {fixations.length === 0 ? (
+                <p className="text-sm text-neutral-400">Sin fijaciones registradas</p>
               ) : (
                 <table className="w-full text-sm">
                   <thead className="text-left text-neutral-500">
@@ -395,7 +306,7 @@ export default async function ContratoDetailPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {approvedFixations.map((f) => (
+                    {fixations.map((f) => (
                       <tr key={f.id} className="border-t border-neutral-100">
                         <td className="py-2 text-neutral-600">
                           {f.fixedDate.toISOString().slice(0, 10)}
@@ -423,11 +334,7 @@ export default async function ContratoDetailPage({
               <CardTitle>Registrar fijación</CardTitle>
             </CardHeader>
             <CardContent>
-              {contract.approvalStatus !== "APROBADO" ? (
-                <p className="text-sm text-neutral-400">
-                  El contrato debe estar aprobado antes de registrar fijaciones.
-                </p>
-              ) : remaining <= 1e-6 ? (
+              {remaining <= 1e-6 ? (
                 <p className="text-sm text-neutral-400">
                   El contrato ya está completamente fijado.
                 </p>
@@ -441,61 +348,6 @@ export default async function ContratoDetailPage({
             </CardContent>
           </Card>
         </div>
-      )}
-
-      {isDiferencial && !hasLots && pendingFixations.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Fijaciones pendientes / rechazadas</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <table className="w-full text-sm">
-              <thead className="text-left text-neutral-500">
-                <tr>
-                  <th className="pb-2 font-medium">Fecha</th>
-                  <th className="pb-2 font-medium">Cantidad</th>
-                  <th className="pb-2 font-medium">Precio</th>
-                  <th className="pb-2 font-medium">Estado</th>
-                  <th className="pb-2 font-medium"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendingFixations.map((f) => (
-                  <tr key={f.id} className="border-t border-neutral-100">
-                    <td className="py-2 text-neutral-600">
-                      {f.fixedDate.toISOString().slice(0, 10)}
-                    </td>
-                    <td className="py-2 text-neutral-900">{f.fixedQuantity} unidades</td>
-                    <td className="py-2 text-neutral-600">{f.fixedPrice.toFixed(2)} usd cents/lb</td>
-                    <td className="py-2">
-                      <Badge variant={approvalVariant[f.approvalStatus]}>
-                        {f.approvalStatus}
-                      </Badge>
-                    </td>
-                    <td className="py-2">
-                      {f.approvalStatus === "PENDIENTE" && (
-                        <div className="flex items-center gap-2">
-                          {userCanApprove && (
-                            <FixationApprovalActions
-                              contractId={contract.id}
-                              fixationId={f.id}
-                            />
-                          )}
-                          <EditFixationForm
-                            contractId={contract.id}
-                            fixationId={f.id}
-                            fixedPrice={f.fixedPrice}
-                            fixedDate={f.fixedDate.toISOString().slice(0, 10)}
-                          />
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
       )}
     </div>
   );

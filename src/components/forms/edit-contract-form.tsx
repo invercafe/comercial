@@ -4,11 +4,18 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SignedNumberInput } from "@/components/ui/signed-number-input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { EditableSelect } from "@/components/forms/editable-select";
-import { calculateContractTotals, calculateContainerCount } from "@/lib/contract-calculations";
+import {
+  calculateContractTotals,
+  calculateContainerCount,
+  suggestLotUnidades,
+} from "@/lib/contract-calculations";
+import { getFuturePositions } from "@/lib/futures";
+import { getShippingMonths } from "@/lib/shipping-months";
 
 type ContractForEdit = {
   id: string;
@@ -53,6 +60,9 @@ export function EditContractForm({
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [touchedUnidadesPorContenedor, setTouchedUnidadesPorContenedor] = useState(
+    Boolean(contract.unidadesPorContenedor)
+  );
   const [form, setForm] = useState({
     contractNumber: contract.contractNumber,
     clientId: contract.clientId,
@@ -72,7 +82,10 @@ export function EditContractForm({
     shippingHalf: contract.shippingHalf,
     port: contract.port,
     priceType: contract.priceType,
-    price: contract.price,
+    price:
+      contract.priceType === "DIFERENCIAL" && !/^[+-]/.test(contract.price)
+        ? `+${contract.price}`
+        : contract.price,
     futurePosition: contract.futurePosition,
     additionalLotsFx: contract.additionalLotsFx,
     unidadesPorContenedor: contract.unidadesPorContenedor,
@@ -86,6 +99,35 @@ export function EditContractForm({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  function handleKgPerUnitChange(kgPerUnit: string) {
+    setForm((f) => ({
+      ...f,
+      kgPerUnit,
+      unidadesPorContenedor:
+        !touchedUnidadesPorContenedor && Number(kgPerUnit) > 0
+          ? String(Math.round(suggestLotUnidades(Number(kgPerUnit))))
+          : f.unidadesPorContenedor,
+    }));
+  }
+
+  function handleUnidadesPorContenedorChange(value: string) {
+    setTouchedUnidadesPorContenedor(true);
+    update("unidadesPorContenedor", value);
+  }
+
+  function handlePriceTypeChange(priceType: string) {
+    setForm((f) => ({
+      ...f,
+      priceType,
+      price:
+        priceType === "DIFERENCIAL"
+          ? f.price === "" || f.price.startsWith("+") || f.price.startsWith("-")
+            ? f.price
+            : `+${f.price}`
+          : f.price.replace(/^[+-]/, ""),
+    }));
+  }
+
   const totals = calculateContractTotals({
     quantity: Number(form.quantity) || 0,
     kgPerUnit: Number(form.kgPerUnit) || 0,
@@ -96,6 +138,19 @@ export function EditContractForm({
     quantity: Number(form.quantity) || 0,
     unidadesPorContenedor: Number(form.unidadesPorContenedor) || 0,
   });
+
+  const futurePositions = getFuturePositions();
+  // Si el contrato ya tenía una posición fuera de la ventana rodante actual
+  // (por ejemplo, un contrato viejo), se conserva como opción para no dejar
+  // el campo en blanco al editar.
+  if (form.futurePosition && !futurePositions.some((p) => p.value === form.futurePosition)) {
+    futurePositions.unshift({ value: form.futurePosition, label: form.futurePosition });
+  }
+
+  const shippingMonths = getShippingMonths();
+  if (form.shippingMonth && !shippingMonths.some((m) => m.value === form.shippingMonth)) {
+    shippingMonths.unshift({ value: form.shippingMonth, label: form.shippingMonth });
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -217,12 +272,6 @@ export function EditContractForm({
 
           <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
             <h2 className="text-sm font-semibold text-neutral-900">Cantidad y empaque</h2>
-            {hasLots && (
-              <p className="text-xs text-amber-700">
-                Este contrato ya tiene lotes/contenedores creados, así que la cantidad, el kg por
-                unidad y las unidades por contenedor quedan fijos y no se pueden editar.
-              </p>
-            )}
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label>Cantidad (unidades)</Label>
@@ -230,23 +279,18 @@ export function EditContractForm({
                   type="number"
                   step="any"
                   required
-                  disabled={hasLots}
                   value={form.quantity}
                   onChange={(e) => update("quantity", e.target.value)}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Kg por unidad</Label>
-                {hasLots ? (
-                  <Input disabled value={form.kgPerUnit} />
-                ) : (
-                  <EditableSelect
-                    category="KG_PER_UNIT"
-                    value={form.kgPerUnit}
-                    onChange={(v) => update("kgPerUnit", v)}
-                    required
-                  />
-                )}
+                <EditableSelect
+                  category="KG_PER_UNIT"
+                  value={form.kgPerUnit}
+                  onChange={handleKgPerUnitChange}
+                  required
+                />
               </div>
             </div>
 
@@ -312,11 +356,17 @@ export function EditContractForm({
             <div className="grid grid-cols-3 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label>Mes de embarque</Label>
-                <EditableSelect
-                  category="SHIPPING_MONTH"
+                <Select
                   value={form.shippingMonth}
-                  onChange={(v) => update("shippingMonth", v)}
-                />
+                  onChange={(e) => update("shippingMonth", e.target.value)}
+                >
+                  <option value="">Seleccionar...</option>
+                  {shippingMonths.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </Select>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Quincena de embarque</Label>
@@ -344,41 +394,64 @@ export function EditContractForm({
                 <Label>Tipo de precio</Label>
                 <Select
                   value={form.priceType}
-                  onChange={(e) => update("priceType", e.target.value)}
+                  onChange={(e) => handlePriceTypeChange(e.target.value)}
                 >
                   <option value="DIFERENCIAL">Diferencial (contra NY KC)</option>
                   <option value="FIJO">Fijo</option>
                 </Select>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>Precio (usd cents/lb)</Label>
-                <Input
-                  type="number"
-                  step="any"
-                  required
-                  value={form.price}
-                  onChange={(e) => update("price", e.target.value)}
-                />
+                <Label>
+                  {form.priceType === "DIFERENCIAL"
+                    ? "Diferencial (usd cts/lb)"
+                    : "Precio (usd cents/lb)"}
+                </Label>
+                {form.priceType === "DIFERENCIAL" ? (
+                  <SignedNumberInput
+                    required
+                    placeholder="+5 o -5"
+                    value={form.price}
+                    onChange={(v) => update("price", v)}
+                  />
+                ) : (
+                  <Input
+                    type="number"
+                    step="any"
+                    required
+                    value={form.price}
+                    onChange={(e) => update("price", e.target.value)}
+                  />
+                )}
+                {form.priceType === "DIFERENCIAL" && (
+                  <p className="text-xs text-neutral-500">
+                    Usa un número positivo si el diferencial es sobre NY, o negativo si es bajo NY.
+                  </p>
+                )}
               </div>
             </div>
 
             {form.priceType === "DIFERENCIAL" && (
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <Label>Posición de futuro (NY KC)</Label>
-                  <EditableSelect
-                    category="FUTURE_POSITION"
-                    value={form.futurePosition}
-                    onChange={(v) => update("futurePosition", v)}
+                  <Label>Posición de futuro (NY)</Label>
+                  <Select
                     required
-                  />
+                    value={form.futurePosition}
+                    onChange={(e) => update("futurePosition", e.target.value)}
+                  >
+                    <option value="">Seleccionar...</option>
+                    {futurePositions.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label>Lotes adicionales a fijar</Label>
                   <Input
                     type="number"
                     step="any"
-                    disabled={hasLots}
                     value={form.additionalLotsFx}
                     onChange={(e) => update("additionalLotsFx", e.target.value)}
                   />
@@ -393,23 +466,23 @@ export function EditContractForm({
               </div>
             )}
 
-            {!hasLots && (
-              <div className="rounded-md border border-neutral-200 p-3">
-                <p className="mb-3 text-xs text-neutral-500">
-                  Opcional: si este contrato se embarca en varios contenedores y quieres ver cada
-                  uno como su propio renglón (con su número ICO, y si es diferencial, su propia
-                  fijación), indica las unidades por contenedor.
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <Label>Unidades por contenedor</Label>
-                    <Input
-                      type="number"
-                      step="any"
-                      value={form.unidadesPorContenedor}
-                      onChange={(e) => update("unidadesPorContenedor", e.target.value)}
-                    />
-                  </div>
+            <div className="rounded-md border border-neutral-200 p-3">
+              <p className="mb-3 text-xs text-neutral-500">
+                {hasLots
+                  ? "Este valor afecta el peso por contenedor hacia adelante, pero no cambia el número de renglones ya creados."
+                  : "Opcional: si este contrato se embarca en varios contenedores y quieres ver cada uno como su propio renglón (con su número ICO, y si es diferencial, su propia fijación), indica las unidades por contenedor."}
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Unidades por contenedor</Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={form.unidadesPorContenedor}
+                    onChange={(e) => handleUnidadesPorContenedorChange(e.target.value)}
+                  />
+                </div>
+                {!hasLots && (
                   <div className="flex flex-col gap-1.5">
                     <Label>Número de lotes físicos</Label>
                     <div className="flex gap-2">
@@ -436,9 +509,9 @@ export function EditContractForm({
                       )}
                     </div>
                   </div>
-                </div>
+                )}
               </div>
-            )}
+            </div>
           </section>
 
           <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
@@ -491,11 +564,6 @@ export function EditContractForm({
               <Input value={form.notes} onChange={(e) => update("notes", e.target.value)} />
             </div>
           </section>
-
-          <p className="text-xs text-amber-700">
-            Guardar cambios pondrá el contrato en estado &quot;Pendiente&quot; y deberá aprobarse
-            de nuevo.
-          </p>
 
           {error && <p className="text-sm text-red-600">{error}</p>}
 

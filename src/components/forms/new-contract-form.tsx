@@ -4,11 +4,18 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SignedNumberInput } from "@/components/ui/signed-number-input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { EditableSelect } from "@/components/forms/editable-select";
-import { calculateContractTotals, calculateContainerCount } from "@/lib/contract-calculations";
+import {
+  calculateContractTotals,
+  calculateContainerCount,
+  suggestLotUnidades,
+} from "@/lib/contract-calculations";
+import { getFuturePositions } from "@/lib/futures";
+import { getShippingMonths } from "@/lib/shipping-months";
 
 export function NewContractForm({
   clients,
@@ -20,6 +27,7 @@ export function NewContractForm({
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [touchedUnidadesPorContenedor, setTouchedUnidadesPorContenedor] = useState(false);
   const [form, setForm] = useState({
     contractNumber: "",
     clientId: clients[0]?.id ?? "",
@@ -54,6 +62,35 @@ export function NewContractForm({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  function handleKgPerUnitChange(kgPerUnit: string) {
+    setForm((f) => ({
+      ...f,
+      kgPerUnit,
+      unidadesPorContenedor:
+        !touchedUnidadesPorContenedor && Number(kgPerUnit) > 0
+          ? String(Math.round(suggestLotUnidades(Number(kgPerUnit))))
+          : f.unidadesPorContenedor,
+    }));
+  }
+
+  function handleUnidadesPorContenedorChange(value: string) {
+    setTouchedUnidadesPorContenedor(true);
+    update("unidadesPorContenedor", value);
+  }
+
+  function handlePriceTypeChange(priceType: string) {
+    setForm((f) => ({
+      ...f,
+      priceType,
+      price:
+        priceType === "DIFERENCIAL"
+          ? f.price === "" || f.price.startsWith("+") || f.price.startsWith("-")
+            ? f.price
+            : `+${f.price}`
+          : f.price.replace(/^[+-]/, ""),
+    }));
+  }
+
   const totals = calculateContractTotals({
     quantity: Number(form.quantity) || 0,
     kgPerUnit: Number(form.kgPerUnit) || 0,
@@ -64,6 +101,9 @@ export function NewContractForm({
     quantity: Number(form.quantity) || 0,
     unidadesPorContenedor: Number(form.unidadesPorContenedor) || 0,
   });
+
+  const futurePositions = getFuturePositions();
+  const shippingMonths = getShippingMonths();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -224,7 +264,7 @@ export function NewContractForm({
                 <EditableSelect
                   category="KG_PER_UNIT"
                   value={form.kgPerUnit}
-                  onChange={(v) => update("kgPerUnit", v)}
+                  onChange={handleKgPerUnitChange}
                   required
                 />
               </div>
@@ -292,11 +332,17 @@ export function NewContractForm({
             <div className="grid grid-cols-3 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label>Mes de embarque</Label>
-                <EditableSelect
-                  category="SHIPPING_MONTH"
+                <Select
                   value={form.shippingMonth}
-                  onChange={(v) => update("shippingMonth", v)}
-                />
+                  onChange={(e) => update("shippingMonth", e.target.value)}
+                >
+                  <option value="">Seleccionar...</option>
+                  {shippingMonths.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </Select>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Quincena de embarque</Label>
@@ -324,34 +370,58 @@ export function NewContractForm({
                 <Label>Tipo de precio</Label>
                 <Select
                   value={form.priceType}
-                  onChange={(e) => update("priceType", e.target.value)}
+                  onChange={(e) => handlePriceTypeChange(e.target.value)}
                 >
                   <option value="DIFERENCIAL">Diferencial (contra NY KC)</option>
                   <option value="FIJO">Fijo</option>
                 </Select>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>Precio (usd cents/lb)</Label>
-                <Input
-                  type="number"
-                  step="any"
-                  required
-                  value={form.price}
-                  onChange={(e) => update("price", e.target.value)}
-                />
+                <Label>
+                  {form.priceType === "DIFERENCIAL"
+                    ? "Diferencial (usd cts/lb)"
+                    : "Precio (usd cents/lb)"}
+                </Label>
+                {form.priceType === "DIFERENCIAL" ? (
+                  <SignedNumberInput
+                    required
+                    placeholder="+5 o -5"
+                    value={form.price}
+                    onChange={(v) => update("price", v)}
+                  />
+                ) : (
+                  <Input
+                    type="number"
+                    step="any"
+                    required
+                    value={form.price}
+                    onChange={(e) => update("price", e.target.value)}
+                  />
+                )}
+                {form.priceType === "DIFERENCIAL" && (
+                  <p className="text-xs text-neutral-500">
+                    Usa un número positivo si el diferencial es sobre NY, o negativo si es bajo NY.
+                  </p>
+                )}
               </div>
             </div>
 
             {form.priceType === "DIFERENCIAL" && (
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <Label>Posición de futuro (NY KC)</Label>
-                  <EditableSelect
-                    category="FUTURE_POSITION"
-                    value={form.futurePosition}
-                    onChange={(v) => update("futurePosition", v)}
+                  <Label>Posición de futuro (NY)</Label>
+                  <Select
                     required
-                  />
+                    value={form.futurePosition}
+                    onChange={(e) => update("futurePosition", e.target.value)}
+                  >
+                    <option value="">Seleccionar...</option>
+                    {futurePositions.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label>Lotes adicionales a fijar</Label>
@@ -376,7 +446,8 @@ export function NewContractForm({
               <p className="mb-3 text-xs text-neutral-500">
                 Opcional: si este contrato se embarca en varios contenedores y quieres ver cada
                 uno como su propio renglón (con su número ICO, y si es diferencial, su propia
-                fijación), indica las unidades por contenedor.
+                fijación), indica las unidades por contenedor. Por defecto se sugiere el
+                equivalente a 19,250 kg (~275 sacos de 70kg, tamaño estándar de 20 pies).
               </p>
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
@@ -385,7 +456,7 @@ export function NewContractForm({
                     type="number"
                     step="any"
                     value={form.unidadesPorContenedor}
-                    onChange={(e) => update("unidadesPorContenedor", e.target.value)}
+                    onChange={(e) => handleUnidadesPorContenedorChange(e.target.value)}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">

@@ -1,0 +1,370 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { EditableSelect } from "@/components/forms/editable-select";
+import { IcoLotNumberAssigner } from "@/components/forms/ico-lot-number-assigner";
+import { LotFixationForm } from "@/components/forms/lot-fixation-form";
+import { EditFixationForm } from "@/components/forms/edit-fixation-form";
+import { CONTAINER_KG_LIMITS, suggestLotUnidades } from "@/lib/contract-calculations";
+import { cn } from "@/lib/utils";
+
+const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
+  neutral: "gray",
+  amber: "yellow",
+  green: "green",
+  red: "red",
+};
+
+type Lot = {
+  id: string;
+  lotNumber: number;
+  type: string;
+  unidades: number | null;
+  containerSize: string | null;
+  port: string | null;
+  icoLotNumber: string | null;
+  pssStatus: { label: string; tone: string };
+  fixation: { id: string; fixedPrice: number; fixedDate: string } | null;
+  blockers: string[];
+};
+
+type DistributionRow = {
+  lotId?: string;
+  lotNumber?: number;
+  unidades: string;
+  containerSize: string;
+  port: string;
+  blockers: string[];
+};
+
+export function LotsTable({
+  contractId,
+  contractQuantity,
+  contractKgPerUnit,
+  contractPort,
+  isDiferencial,
+  lots,
+}: {
+  contractId: string;
+  contractQuantity: number;
+  contractKgPerUnit: number;
+  contractPort: string | null;
+  isDiferencial: boolean;
+  lots: Lot[];
+}) {
+  const router = useRouter();
+  const [editingDistribution, setEditingDistribution] = useState(false);
+  const [rows, setRows] = useState<DistributionRow[]>([]);
+  const [removedLotIds, setRemovedLotIds] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const fisicoLots = lots.filter((l) => l.type === "FISICO");
+  const adicionalLots = lots.filter((l) => l.type !== "FISICO");
+
+  function startEditingDistribution() {
+    setRows(
+      fisicoLots.map((l) => ({
+        lotId: l.id,
+        lotNumber: l.lotNumber,
+        unidades: l.unidades != null ? String(l.unidades) : "",
+        containerSize: l.containerSize ?? "",
+        port: l.port ?? "",
+        blockers: l.blockers,
+      }))
+    );
+    setRemovedLotIds([]);
+    setError("");
+    setEditingDistribution(true);
+  }
+
+  function updateRow(index: number, patch: Partial<DistributionRow>) {
+    setRows((rs) => rs.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  }
+
+  function addRow() {
+    const suggested = Math.round(suggestLotUnidades(contractKgPerUnit));
+    setRows((rs) => [
+      ...rs,
+      { unidades: suggested > 0 ? String(suggested) : "", containerSize: "", port: "", blockers: [] },
+    ]);
+  }
+
+  function removeRow(index: number) {
+    const row = rows[index];
+    if (row.lotId) setRemovedLotIds((ids) => [...ids, row.lotId!]);
+    setRows((rs) => rs.filter((_, i) => i !== index));
+  }
+
+  const total = rows.reduce((sum, r) => sum + (Number(r.unidades) || 0), 0);
+  const totalMatches = Math.abs(total - contractQuantity) < 1e-6;
+  const overweightRow = rows.find((r) => {
+    const limit = CONTAINER_KG_LIMITS[r.containerSize];
+    if (!limit) return false;
+    return (Number(r.unidades) || 0) * contractKgPerUnit > limit;
+  });
+
+  async function saveDistribution() {
+    setLoading(true);
+    setError("");
+    const res = await fetch(`/api/contratos/${contractId}/lotes/distribucion`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lots: rows.map((r) => ({
+          lotId: r.lotId,
+          unidades: Number(r.unidades) || 0,
+          containerSize: r.containerSize || undefined,
+          port: r.port || undefined,
+        })),
+        removedLotIds,
+      }),
+    });
+    setLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(typeof data?.error === "string" ? data.error : "No se pudo guardar la distribución");
+      return;
+    }
+    setEditingDistribution(false);
+    router.refresh();
+  }
+
+  function renderIco(lot: Lot) {
+    if (lot.type !== "FISICO") return <span className="text-xs text-neutral-400">No aplica</span>;
+    return (
+      <IcoLotNumberAssigner contractId={contractId} lotId={lot.id} icoLotNumber={lot.icoLotNumber} />
+    );
+  }
+
+  function renderPss(lot: Lot) {
+    if (lot.type !== "FISICO") return <span className="text-xs text-neutral-400">No aplica</span>;
+    return (
+      <Badge variant={pssVariant[lot.pssStatus.tone]}>{lot.pssStatus.label}</Badge>
+    );
+  }
+
+  function renderEstado(lot: Lot) {
+    if (lot.fixation) {
+      return (
+        <Badge variant="green">
+          Fijado a {lot.fixation.fixedPrice.toFixed(2)} ({lot.fixation.fixedDate})
+        </Badge>
+      );
+    }
+    return <Badge variant="gray">Sin fijar</Badge>;
+  }
+
+  function renderAccion(lot: Lot) {
+    if (lot.fixation) {
+      return (
+        <EditFixationForm
+          contractId={contractId}
+          fixationId={lot.fixation.id}
+          fixedPrice={lot.fixation.fixedPrice}
+          fixedDate={lot.fixation.fixedDate}
+        />
+      );
+    }
+    return <LotFixationForm contractId={contractId} lotId={lot.id} />;
+  }
+
+  return (
+    <table className="w-full text-sm">
+      <thead className="text-left text-neutral-500">
+        <tr>
+          <th className="pb-2 font-medium">Lote</th>
+          <th className="pb-2 font-medium">Tipo</th>
+          <th className="pb-2 font-medium">Sacos</th>
+          <th className="pb-2 font-medium">Contenedor</th>
+          <th className="pb-2 font-medium">Puerto</th>
+          <th className="pb-2 font-medium">Nº ICO</th>
+          <th className="pb-2 font-medium">PSS</th>
+          {isDiferencial && <th className="pb-2 font-medium">Estado</th>}
+          <th className="pb-2 font-medium">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {!editingDistribution &&
+          lots.map((lot) => (
+            <tr key={lot.id} className="border-t border-neutral-100">
+              <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
+              <td className="py-2 text-neutral-600">
+                {lot.type === "FISICO" ? "Físico" : "Adicional"}
+              </td>
+              <td className="py-2 text-neutral-600">
+                {lot.type === "FISICO" ? (lot.unidades ?? "—") : "—"}
+              </td>
+              <td className="py-2 text-neutral-600">
+                {lot.type === "FISICO"
+                  ? lot.containerSize
+                    ? `${lot.containerSize} pies`
+                    : "—"
+                  : "—"}
+              </td>
+              <td className="py-2 text-neutral-600">
+                {lot.type === "FISICO" ? (
+                  lot.port ? (
+                    lot.port
+                  ) : (
+                    <span className="text-neutral-400">{contractPort || "—"} (contrato)</span>
+                  )
+                ) : (
+                  "—"
+                )}
+              </td>
+              <td className="py-2">{renderIco(lot)}</td>
+              <td className="py-2">{renderPss(lot)}</td>
+              {isDiferencial && <td className="py-2 text-neutral-600">{renderEstado(lot)}</td>}
+              <td className="py-2">{isDiferencial ? renderAccion(lot) : null}</td>
+            </tr>
+          ))}
+
+        {editingDistribution &&
+          rows.map((row, i) => {
+            const lot = row.lotId ? lots.find((l) => l.id === row.lotId) : undefined;
+            const kg = (Number(row.unidades) || 0) * contractKgPerUnit;
+            const limit = CONTAINER_KG_LIMITS[row.containerSize];
+            const overLimit = !!limit && kg > limit;
+            return (
+              <tr key={row.lotId ?? `new-${i}`} className="border-t border-neutral-100">
+                <td className="py-1.5 text-neutral-900">
+                  {row.lotNumber ? `#${row.lotNumber}` : "nuevo"}
+                </td>
+                <td className="py-1.5 text-neutral-600">Físico</td>
+                <td className="py-1.5 pr-2">
+                  <Input
+                    type="number"
+                    step="any"
+                    className="w-24"
+                    value={row.unidades}
+                    onChange={(e) => updateRow(i, { unidades: e.target.value })}
+                  />
+                </td>
+                <td className="py-1.5 pr-2">
+                  <div className="flex flex-col gap-0.5">
+                    <Select
+                      className="w-28"
+                      value={row.containerSize}
+                      onChange={(e) => updateRow(i, { containerSize: e.target.value })}
+                    >
+                      <option value="">Seleccionar...</option>
+                      <option value="20">20 pies</option>
+                      <option value="40">40 pies</option>
+                    </Select>
+                    {limit && (
+                      <span className={cn("text-[10px]", overLimit ? "text-red-600" : "text-neutral-400")}>
+                        {kg.toFixed(0)} / {limit} kg
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td className="py-1.5 pr-2">
+                  <EditableSelect
+                    category="PORT"
+                    value={row.port}
+                    onChange={(v) => updateRow(i, { port: v })}
+                    placeholder="Puerto del contrato"
+                  />
+                </td>
+                <td className="py-1.5">{lot ? renderIco(lot) : <span className="text-xs text-neutral-400">Guarda primero</span>}</td>
+                <td className="py-1.5">{lot ? renderPss(lot) : <span className="text-xs text-neutral-400">—</span>}</td>
+                {isDiferencial && (
+                  <td className="py-1.5 text-neutral-600">{lot ? renderEstado(lot) : "—"}</td>
+                )}
+                <td className="py-1.5">
+                  {row.blockers.length === 0 && rows.length > 1 ? (
+                    <button
+                      type="button"
+                      className="text-xs text-neutral-400 hover:text-red-600"
+                      onClick={() => removeRow(i)}
+                    >
+                      eliminar
+                    </button>
+                  ) : (
+                    <div className="flex flex-col">
+                      <span className="text-xs text-neutral-300">eliminar</span>
+                      <span className="text-[10px] text-neutral-400">
+                        {row.blockers.length > 0
+                          ? `quita antes: ${row.blockers.join(", ")}`
+                          : "debe quedar al menos un lote"}
+                      </span>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+
+        {editingDistribution &&
+          adicionalLots.map((lot) => (
+            <tr key={lot.id} className="border-t border-neutral-100">
+              <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
+              <td className="py-2 text-neutral-600">Adicional</td>
+              <td className="py-2 text-neutral-600">—</td>
+              <td className="py-2 text-neutral-600">—</td>
+              <td className="py-2 text-neutral-600">—</td>
+              <td className="py-2">{renderIco(lot)}</td>
+              <td className="py-2">{renderPss(lot)}</td>
+              {isDiferencial && <td className="py-2 text-neutral-600">{renderEstado(lot)}</td>}
+              <td className="py-2">{isDiferencial ? renderAccion(lot) : null}</td>
+            </tr>
+          ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colSpan={isDiferencial ? 9 : 8} className="pt-3">
+            {editingDistribution ? (
+              <div className="flex flex-col gap-2 rounded-md border border-neutral-200 p-3">
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    className="text-xs text-blue-600 hover:underline"
+                    onClick={addRow}
+                  >
+                    + Agregar contenedor
+                  </button>
+                  <span
+                    className={cn(
+                      "text-sm font-medium",
+                      totalMatches ? "text-green-700" : "text-red-600"
+                    )}
+                  >
+                    Total: {total} / {contractQuantity} sacos
+                  </span>
+                </div>
+                {error && <p className="text-xs text-red-600">{error}</p>}
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={loading || !totalMatches || !!overweightRow}
+                    onClick={saveDistribution}
+                  >
+                    {loading ? "Guardando..." : "Guardar"}
+                  </Button>
+                  <button
+                    type="button"
+                    className="text-xs text-neutral-400"
+                    onClick={() => setEditingDistribution(false)}
+                  >
+                    cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <Button type="button" size="sm" variant="outline" onClick={startEditingDistribution}>
+                Editar distribución
+              </Button>
+            )}
+          </td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}

@@ -1,4 +1,58 @@
 import { prisma } from "@/lib/prisma";
+import { suggestLotUnidades } from "@/lib/contract-calculations";
+
+/**
+ * Keeps a contract's lot rows in sync with its current quantity
+ * (FISICO) and additionalLotsFx (ADICIONAL), for contracts that already
+ * have lots — e.g. after editing quantity. Only ever adds missing rows;
+ * existing ones are never removed or renumbered, since that could orphan
+ * fixations, ICO numbers, or PSS history already tied to them.
+ *
+ * FISICO lots each carry their own `unidades` (sacos), which can differ
+ * lot to lot once a user redistributes them — so instead of assuming a
+ * uniform container size, this only tops up the shortfall between what's
+ * already assigned to existing lots and the contract's total quantity.
+ */
+export async function reconcileContractLots(contractId: string) {
+  const contract = await prisma.contract.findUniqueOrThrow({
+    where: { id: contractId },
+    include: { lots: true },
+  });
+
+  if (contract.lots.length === 0) return;
+
+  const fisicoLots = contract.lots.filter((l) => l.type === "FISICO");
+  const fisicoShortfall =
+    contract.quantity - fisicoLots.reduce((sum, l) => sum + (l.unidades ?? 0), 0);
+
+  const targetAdicional =
+    contract.priceType === "DIFERENCIAL" ? Math.round(contract.additionalLotsFx ?? 0) : 0;
+  const currentAdicional = contract.lots.filter((l) => l.type === "ADICIONAL").length;
+
+  const newLots: { contractId: string; lotNumber: number; type: string; unidades?: number }[] = [];
+  let nextNumber = Math.max(0, ...contract.lots.map((l) => l.lotNumber)) + 1;
+
+  if (fisicoShortfall > 1e-6) {
+    const standardLot = suggestLotUnidades(contract.kgPerUnit);
+    let remaining = fisicoShortfall;
+    while (remaining > 1e-6) {
+      const unidades = standardLot > 0 ? Math.min(standardLot, remaining) : remaining;
+      newLots.push({ contractId, lotNumber: nextNumber++, type: "FISICO", unidades });
+      remaining -= unidades;
+    }
+  }
+  if (targetAdicional > currentAdicional) {
+    for (let i = 0; i < targetAdicional - currentAdicional; i++) {
+      newLots.push({ contractId, lotNumber: nextNumber++, type: "ADICIONAL" });
+    }
+  }
+
+  if (newLots.length > 0) {
+    await prisma.contractLot.createMany({ data: newLots });
+  }
+
+  return { added: newLots.length };
+}
 
 export async function recomputeContractStatus(contractId: string) {
   const contract = await prisma.contract.findUniqueOrThrow({

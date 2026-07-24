@@ -115,6 +115,10 @@ model ContractLot {
   icoLotNumber  String?
   icoCoffeeYear String?
 
+  unidades      Float?
+  containerSize String?
+  port          String?
+
   fixations    Fixation[]
   pssShipments PssShipment[]
 

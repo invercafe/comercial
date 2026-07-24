@@ -11,6 +11,12 @@ export function calculateContractTotals(params: {
   return { totalKg, equiBags70kg, equiLots275Bags, total275BagsPfLots };
 }
 
+/** Signed cents/lb display for a differential price (e.g. "+5.00" or "-3.25"), so it reads at a glance as above or below the NY futures reference. */
+export function formatDiferencial(price: number) {
+  const sign = price >= 0 ? "+" : "-";
+  return `${sign}${Math.abs(price).toFixed(2)}`;
+}
+
 export function calculateContainerCount(params: {
   quantity: number;
   unidadesPorContenedor?: number | null;
@@ -19,18 +25,35 @@ export function calculateContainerCount(params: {
   return params.quantity / params.unidadesPorContenedor;
 }
 
+/** Standard 20ft container fill for coffee: ~275 sacos de 70kg. */
+export const STANDARD_LOT_KG = 19250;
+
+/** Max gross weight per container size, used to block over-weight lot distributions. */
+export const CONTAINER_KG_LIMITS: Record<string, number> = { "20": 21000, "40": 27500 };
+
+/** Suggested sacos/unidades for a single lot so it lands around STANDARD_LOT_KG. */
+export function suggestLotUnidades(kgPerUnit: number) {
+  if (!kgPerUnit || kgPerUnit <= 0) return 0;
+  return STANDARD_LOT_KG / kgPerUnit;
+}
+
 /**
  * kg of physical coffee represented by an approved fixation. Lot fixations
- * carry fixedQuantity=1 (one lot), so they need the contract's container size
- * to convert to kg; additional (non-physical) lots contribute 0 kg.
+ * carry fixedQuantity=1 (one lot), so they're converted to kg using that
+ * lot's own `unidades` (sacos), since lots can have different sizes once
+ * redistributed; additional (non-physical) lots contribute 0 kg.
  */
 export function calculateFixationKg(
-  fixation: { fixedQuantity: number; lotId: string | null; lot?: { type: string } | null },
+  fixation: {
+    fixedQuantity: number;
+    lotId: string | null;
+    lot?: { type: string; unidades: number | null } | null;
+  },
   contract: { kgPerUnit: number; unidadesPorContenedor: number | null }
 ) {
   if (fixation.lotId) {
     if (fixation.lot?.type !== "FISICO") return 0;
-    return (contract.unidadesPorContenedor ?? 0) * contract.kgPerUnit;
+    return (fixation.lot.unidades ?? contract.unidadesPorContenedor ?? 0) * contract.kgPerUnit;
   }
   return fixation.fixedQuantity * contract.kgPerUnit;
 }

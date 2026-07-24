@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
+import { reconcileContractLots } from "@/lib/contracts";
 
 export async function GET(
   _req: Request,
@@ -50,7 +51,7 @@ const updateContractSchema = z
     shippingHalf: z.string().optional(),
     port: z.string().optional(),
     priceType: z.enum(["FIJO", "DIFERENCIAL"]),
-    price: z.coerce.number().positive(),
+    price: z.coerce.number(),
     futurePosition: z.string().optional(),
     additionalLotsFx: z.coerce.number().optional(),
     unidadesPorContenedor: z.preprocess(
@@ -72,6 +73,10 @@ const updateContractSchema = z
   .refine((data) => data.priceType !== "DIFERENCIAL" || !!data.futurePosition, {
     message: "La posición de futuro es obligatoria cuando el precio es diferencial",
     path: ["futurePosition"],
+  })
+  .refine((data) => data.priceType !== "FIJO" || data.price > 0, {
+    message: "El precio debe ser mayor a 0",
+    path: ["price"],
   })
   .refine((data) => !data.pssRequired || !!data.pssGrams, {
     message: "Los gramos de muestra son obligatorios cuando se requiere PSS",
@@ -128,6 +133,20 @@ export async function PATCH(
     }
   }
 
+  if (hasLots) {
+    const assignedFisico = existing.lots
+      .filter((l) => l.type === "FISICO")
+      .reduce((sum, l) => sum + (l.unidades ?? 0), 0);
+    if (data.quantity < assignedFisico - 1e-6) {
+      return NextResponse.json(
+        {
+          error: `La cantidad (${data.quantity}) no puede ser menor a lo ya asignado a los lotes físicos (${assignedFisico}). Ajusta primero la distribución de lotes.`,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   const contract = await prisma.contract.update({
     where: { id },
     data: {
@@ -149,32 +168,26 @@ export async function PATCH(
       priceType: data.priceType,
       price: data.price,
       futurePosition: data.priceType === "DIFERENCIAL" ? data.futurePosition : null,
-      additionalLotsFx: hasLots
-        ? undefined
-        : data.priceType === "DIFERENCIAL"
-          ? data.additionalLotsFx ?? 0
-          : 0,
+      additionalLotsFx: data.priceType === "DIFERENCIAL" ? data.additionalLotsFx ?? 0 : 0,
       pssRequired: data.pssRequired ?? false,
       pssGrams: data.pssRequired ? data.pssGrams : null,
       pdfUrl: data.pdfUrl,
       notes: data.notes,
-      // Los renglones (lotes/contenedores) ya creados fijan la cantidad y el
-      // tamaño de contenedor de forma permanente, para no romper fijaciones
-      // o números ICO ya asignados a esos lotes.
-      quantity: hasLots ? undefined : data.quantity,
-      kgPerUnit: hasLots ? undefined : data.kgPerUnit,
-      unidadesPorContenedor: hasLots ? undefined : data.unidadesPorContenedor,
-      approvalStatus: "PENDIENTE",
-      approvedById: null,
-      approvedAt: null,
-      approvalComment: null,
+      quantity: data.quantity,
+      kgPerUnit: data.kgPerUnit,
+      unidadesPorContenedor: data.unidadesPorContenedor,
     },
   });
 
   if (!hasLots && data.numeroLotesFisicos) {
     const lots = [];
+    const perLot = data.quantity / data.numeroLotesFisicos;
+    let assigned = 0;
     for (let i = 1; i <= data.numeroLotesFisicos; i++) {
-      lots.push({ contractId: contract.id, lotNumber: i, type: "FISICO" });
+      const isLast = i === data.numeroLotesFisicos;
+      const unidades = isLast ? data.quantity - assigned : perLot;
+      assigned += unidades;
+      lots.push({ contractId: contract.id, lotNumber: i, type: "FISICO", unidades });
     }
     const additionalCount =
       data.priceType === "DIFERENCIAL" ? Math.round(data.additionalLotsFx ?? 0) : 0;
@@ -188,11 +201,16 @@ export async function PATCH(
     if (lots.length > 0) {
       await prisma.contractLot.createMany({ data: lots });
     }
+  } else if (hasLots) {
+    // El contrato ya tenía lotes: si la cantidad, el tamaño de contenedor o
+    // los lotes adicionales cambiaron, se completan los renglones que
+    // falten (nunca se borran ni renumeran los ya existentes).
+    await reconcileContractLots(contract.id);
   }
 
   await notifyInternalTeam(
-    `Contrato editado, pendiente de aprobación: ${contract.contractNumber}`,
-    `Se editó el contrato ${contract.contractNumber} y quedó pendiente de aprobación nuevamente.`
+    `Contrato editado: ${contract.contractNumber}`,
+    `Se editó el contrato ${contract.contractNumber}.`
   );
 
   return NextResponse.json(contract);

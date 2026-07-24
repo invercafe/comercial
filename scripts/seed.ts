@@ -14,13 +14,8 @@ const LIST_OPTIONS: Record<string, string[]> = {
   QUALITY: ["Excelso EP", "Extra", "UGQ"],
   CERT: ["Orgánico", "Rainforest Alliance", "Fairtrade"],
   CERT_GROUP: ["Cooperativa Central", "Asociación Regional"],
-  SHIPPING_MONTH: [
-    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
-  ],
-  SHIPPING_HALF: ["1", "2"],
+  SHIPPING_HALF: ["1", "2", "full"],
   PORT: ["Buenaventura", "Cartagena", "Santa Marta"],
-  FUTURE_POSITION: ["mar-kch", "may-kck", "jul-kcn", "sep-kcu", "dec-kcz"],
 };
 
 async function main() {
@@ -97,12 +92,12 @@ async function main() {
       quality: "Excelso EP",
       cert: "Rainforest Alliance",
       certGroup: "Cooperativa Central",
-      shippingMonth: "Julio",
+      shippingMonth: "Jul 26",
       shippingHalf: "1",
       port: "Buenaventura",
       priceType: "DIFERENCIAL",
       price: 25,
-      futurePosition: "Sep",
+      futurePosition: "sep-u26",
       additionalLotsFx: 0,
       unidadesPorContenedor: 250,
       status: "PENDIENTE_FIJACION",
@@ -118,7 +113,7 @@ async function main() {
     const lot = await prisma.contractLot.upsert({
       where: { contractId_lotNumber: { contractId: contrato1.id, lotNumber } },
       update: {},
-      create: { contractId: contrato1.id, lotNumber, type: "FISICO" },
+      create: { contractId: contrato1.id, lotNumber, type: "FISICO", unidades: 250 },
     });
     lotesContrato1.push(lot);
   }
@@ -165,7 +160,7 @@ async function main() {
       quality: "Extra",
       cert: "Orgánico",
       certGroup: "Asociación Regional",
-      shippingMonth: "Agosto",
+      shippingMonth: "Aug 26",
       shippingHalf: "2",
       port: "Cartagena",
       priceType: "FIJO",
@@ -185,7 +180,7 @@ async function main() {
     const lot = await prisma.contractLot.upsert({
       where: { contractId_lotNumber: { contractId: contrato2.id, lotNumber } },
       update: {},
-      create: { contractId: contrato2.id, lotNumber, type: "FISICO" },
+      create: { contractId: contrato2.id, lotNumber, type: "FISICO", unidades: 150 },
     });
     lotesContrato2.push(lot);
   }
@@ -219,8 +214,8 @@ async function main() {
     },
   });
 
-  // Contrato 3: pendiente de aprobación (para probar la cola de aprobaciones),
-  // ya con su desglose de contenedores/lotes (250 sacos en 2 de 125).
+  // Contrato 3: sin fijaciones todavía, ya con su desglose de
+  // contenedores/lotes (250 sacos en 2 de 125).
   const contrato3 = await prisma.contract.upsert({
     where: { contractNumber: "PO-2026-0003" },
     update: {},
@@ -234,9 +229,9 @@ async function main() {
       quality: "UGQ",
       priceType: "DIFERENCIAL",
       price: 20,
-      futurePosition: "Dec",
+      futurePosition: "dec-z26",
       status: "REGISTRADO",
-      approvalStatus: "PENDIENTE",
+      approvalStatus: "APROBADO",
       createdById: admin.id,
     },
   });
@@ -245,7 +240,7 @@ async function main() {
     await prisma.contractLot.upsert({
       where: { contractId_lotNumber: { contractId: contrato3.id, lotNumber } },
       update: {},
-      create: { contractId: contrato3.id, lotNumber, type: "FISICO" },
+      create: { contractId: contrato3.id, lotNumber, type: "FISICO", unidades: 125 },
     });
   }
 
@@ -267,12 +262,12 @@ async function main() {
       quality: "Excelso EP",
       cert: "Fairtrade",
       certGroup: "Cooperativa Central",
-      shippingMonth: "Septiembre",
+      shippingMonth: "Sep 26",
       shippingHalf: "1",
       port: "Santa Marta",
       priceType: "DIFERENCIAL",
       price: 22,
-      futurePosition: "Dec",
+      futurePosition: "dec-z26",
       additionalLotsFx: 1,
       unidadesPorContenedor: 275,
       pssRequired: true,
@@ -286,11 +281,11 @@ async function main() {
   });
 
   const lotesData = [
-    { lotNumber: 1, type: "FISICO" },
-    { lotNumber: 2, type: "FISICO" },
-    { lotNumber: 3, type: "FISICO" },
-    { lotNumber: 4, type: "FISICO" },
-    { lotNumber: 5, type: "ADICIONAL" },
+    { lotNumber: 1, type: "FISICO", unidades: 275 },
+    { lotNumber: 2, type: "FISICO", unidades: 275 },
+    { lotNumber: 3, type: "FISICO", unidades: 275 },
+    { lotNumber: 4, type: "FISICO", unidades: 275 },
+    { lotNumber: 5, type: "ADICIONAL", unidades: undefined },
   ];
   const lotes = [];
   for (const lotData of lotesData) {

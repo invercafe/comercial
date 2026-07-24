@@ -26,7 +26,7 @@ const createContractSchema = z
     shippingHalf: z.string().optional(),
     port: z.string().optional(),
     priceType: z.enum(["FIJO", "DIFERENCIAL"]),
-    price: z.coerce.number().positive(),
+    price: z.coerce.number(),
     futurePosition: z.string().optional(),
     additionalLotsFx: z.coerce.number().optional(),
     unidadesPorContenedor: z.preprocess(
@@ -48,6 +48,10 @@ const createContractSchema = z
   .refine((data) => data.priceType !== "DIFERENCIAL" || !!data.futurePosition, {
     message: "La posición de futuro es obligatoria cuando el precio es diferencial",
     path: ["futurePosition"],
+  })
+  .refine((data) => data.priceType !== "FIJO" || data.price > 0, {
+    message: "El precio debe ser mayor a 0",
+    path: ["price"],
   })
   .refine((data) => !data.pssRequired || !!data.pssGrams, {
     message: "Los gramos de muestra son obligatorios cuando se requiere PSS",
@@ -149,15 +153,20 @@ export async function POST(req: Request) {
       pdfUrl: data.pdfUrl,
       notes: data.notes,
       status: "REGISTRADO",
-      approvalStatus: "PENDIENTE",
+      approvalStatus: "APROBADO",
       createdById: session.user.id,
     },
   });
 
   if (data.numeroLotesFisicos) {
     const lots = [];
+    const perLot = data.quantity / data.numeroLotesFisicos;
+    let assigned = 0;
     for (let i = 1; i <= data.numeroLotesFisicos; i++) {
-      lots.push({ contractId: contract.id, lotNumber: i, type: "FISICO" });
+      const isLast = i === data.numeroLotesFisicos;
+      const unidades = isLast ? data.quantity - assigned : perLot;
+      assigned += unidades;
+      lots.push({ contractId: contract.id, lotNumber: i, type: "FISICO", unidades });
     }
     // Los lotes adicionales (solo financieros, sin café físico) solo aplican
     // cuando el precio es diferencial contra la posición de futuro.
@@ -178,8 +187,8 @@ export async function POST(req: Request) {
   const { totalKg } = calculateContractTotals(data);
 
   await notifyInternalTeam(
-    `Nuevo contrato pendiente de aprobación: ${contract.contractNumber}`,
-    `Se registró el contrato ${contract.contractNumber} (${totalKg.toLocaleString()} kg, precio ${data.priceType.toLowerCase()}) y está pendiente de aprobación.`
+    `Nuevo contrato registrado: ${contract.contractNumber}`,
+    `Se registró el contrato ${contract.contractNumber} (${totalKg.toLocaleString()} kg, precio ${data.priceType.toLowerCase()}).`
   );
 
   return NextResponse.json(contract, { status: 201 });
