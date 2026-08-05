@@ -14,7 +14,7 @@ import {
   calculateContainerCount,
   suggestLotUnidades,
 } from "@/lib/contract-calculations";
-import { getFuturePositions } from "@/lib/futures";
+import { getFuturePositions, suggestFuturePosition } from "@/lib/futures";
 import { getShippingMonths } from "@/lib/shipping-months";
 
 type ContractForEdit = {
@@ -60,6 +60,9 @@ export function EditContractForm({
   const [error, setError] = useState("");
   const [touchedUnidadesPorContenedor, setTouchedUnidadesPorContenedor] = useState(
     Boolean(contract.unidadesPorContenedor)
+  );
+  const [touchedFuturePosition, setTouchedFuturePosition] = useState(
+    Boolean(contract.futurePosition)
   );
   const [form, setForm] = useState({
     contractNumber: contract.contractNumber,
@@ -111,6 +114,21 @@ export function EditContractForm({
   function handleUnidadesPorContenedorChange(value: string) {
     setTouchedUnidadesPorContenedor(true);
     update("unidadesPorContenedor", value);
+  }
+
+  function handleShippingMonthChange(shippingMonth: string) {
+    setForm((f) => ({
+      ...f,
+      shippingMonth,
+      futurePosition: !touchedFuturePosition
+        ? suggestFuturePosition(shippingMonth)
+        : f.futurePosition,
+    }));
+  }
+
+  function handleFuturePositionChange(value: string) {
+    setTouchedFuturePosition(true);
+    update("futurePosition", value);
   }
 
   function handlePriceTypeChange(priceType: string) {
@@ -200,11 +218,7 @@ export function EditContractForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label>Número de contrato (P.O.)</Label>
-                <Input
-                  required
-                  value={form.contractNumber}
-                  onChange={(e) => update("contractNumber", e.target.value)}
-                />
+                <Input disabled value={form.contractNumber} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Fecha de contrato</Label>
@@ -351,7 +365,7 @@ export function EditContractForm({
                 <Label>Mes de embarque</Label>
                 <Select
                   value={form.shippingMonth}
-                  onChange={(e) => update("shippingMonth", e.target.value)}
+                  onChange={(e) => handleShippingMonthChange(e.target.value)}
                 >
                   <option value="">Seleccionar...</option>
                   {shippingMonths.map((m) => (
@@ -430,7 +444,7 @@ export function EditContractForm({
                   <Select
                     required
                     value={form.futurePosition}
-                    onChange={(e) => update("futurePosition", e.target.value)}
+                    onChange={(e) => handleFuturePositionChange(e.target.value)}
                   >
                     <option value="">Seleccionar...</option>
                     {futurePositions.map((p) => (

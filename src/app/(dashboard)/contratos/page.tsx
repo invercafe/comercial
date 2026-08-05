@@ -130,7 +130,7 @@ export default async function ContratosPage({
         <div className="flex gap-2">
           <ExportCsvButton rows={csvRows} />
           <Link href="/contratos/nuevo">
-            <Button>Nuevo contrato</Button>
+            <Button variant="primary">Nuevo contrato</Button>
           </Link>
         </div>
       </div>

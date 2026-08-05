@@ -31,7 +31,6 @@ export async function GET(
 
 const updateContractSchema = z
   .object({
-    contractNumber: z.string().min(1),
     client: z.string().min(1),
     contractDate: z.string().min(1),
     sellerRef: z.string().optional(),
@@ -108,18 +107,6 @@ export async function PATCH(
   const data = parsed.data;
   const hasLots = existing.lots.length > 0;
 
-  if (data.contractNumber !== existing.contractNumber) {
-    const conflict = await prisma.contract.findUnique({
-      where: { contractNumber: data.contractNumber },
-    });
-    if (conflict) {
-      return NextResponse.json(
-        { error: "Ya existe un contrato con ese número" },
-        { status: 409 }
-      );
-    }
-  }
-
   if (hasLots) {
     const assignedFisico = existing.lots
       .filter((l) => l.type === "FISICO")
@@ -137,7 +124,6 @@ export async function PATCH(
   const contract = await prisma.contract.update({
     where: { id },
     data: {
-      contractNumber: data.contractNumber,
       client: data.client,
       contractDate: new Date(data.contractDate),
       sellerRef: data.sellerRef,

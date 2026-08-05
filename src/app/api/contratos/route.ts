@@ -4,10 +4,10 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
 import { calculateContractTotals } from "@/lib/contract-calculations";
+import { generateContractNumber } from "@/lib/contracts";
 
 const createContractSchema = z
   .object({
-    contractNumber: z.string().min(1),
     client: z.string().min(1),
     contractDate: z.string().min(1),
     sellerRef: z.string().optional(),
@@ -100,20 +100,11 @@ export async function POST(req: Request) {
   }
 
   const data = parsed.data;
-
-  const existing = await prisma.contract.findUnique({
-    where: { contractNumber: data.contractNumber },
-  });
-  if (existing) {
-    return NextResponse.json(
-      { error: "Ya existe un contrato con ese número" },
-      { status: 409 }
-    );
-  }
+  const contractNumber = await generateContractNumber();
 
   const contract = await prisma.contract.create({
     data: {
-      contractNumber: data.contractNumber,
+      contractNumber,
       client: data.client,
       contractDate: new Date(data.contractDate),
       sellerRef: data.sellerRef,

@@ -37,3 +37,40 @@ export function getFuturePositions(referenceDate: Date = new Date()) {
 
   return positions.map(({ value, label }) => ({ value, label }));
 }
+
+const SHIPPING_MONTH_ABBR = [
+  "jan", "feb", "mar", "apr", "may", "jun",
+  "jul", "aug", "sep", "oct", "nov", "dec",
+];
+
+/**
+ * Suggests the futures position a shipment should fix against: the nearest
+ * NY delivery month (Mar/Jul/Sep/Dec — May is skipped, it's rarely used to
+ * hedge) that trades on or after the shipping month.
+ * Dec/Jan/Feb ship against Mar, Mar-Jun against Jul, Jul-Aug against Sep,
+ * Sep-Oct-Nov against Dec. Takes a shipping-month value from
+ * `getShippingMonths()` (e.g. "Dec 26") and returns a futures value from
+ * `getFuturePositions()` (e.g. "mar-h27").
+ */
+export function suggestFuturePosition(shippingMonth: string): string {
+  const match = shippingMonth?.match(/^([A-Za-z]{3})\s+(\d{2})$/);
+  if (!match) return "";
+
+  const monthIndex = SHIPPING_MONTH_ABBR.indexOf(match[1].toLowerCase());
+  if (monthIndex === -1) return "";
+  const year = parseInt(match[2], 10);
+
+  const target =
+    monthIndex === 11
+      ? { abbr: "mar", code: "h", yearOffset: 1 } // Dec ships against next year's March
+      : monthIndex <= 1
+        ? { abbr: "mar", code: "h", yearOffset: 0 } // Jan, Feb
+        : monthIndex <= 5
+          ? { abbr: "jul", code: "n", yearOffset: 0 } // Mar-Jun
+          : monthIndex <= 7
+            ? { abbr: "sep", code: "u", yearOffset: 0 } // Jul, Aug
+            : { abbr: "dec", code: "z", yearOffset: 0 }; // Sep, Oct, Nov
+
+  const yy = String((year + target.yearOffset) % 100).padStart(2, "0");
+  return `${target.abbr}-${target.code}${yy}`;
+}

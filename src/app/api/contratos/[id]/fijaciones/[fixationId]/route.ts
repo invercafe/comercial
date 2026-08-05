@@ -57,3 +57,33 @@ export async function PATCH(
 
   return NextResponse.json({ ok: true });
 }
+
+export async function DELETE(
+  _req: Request,
+  { params }: { params: Promise<{ id: string; fixationId: string }> }
+) {
+  const session = await auth();
+  if (!session) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  const { id, fixationId } = await params;
+  const fixation = await prisma.fixation.findUnique({
+    where: { id: fixationId },
+    include: { contract: true },
+  });
+  if (!fixation || fixation.contractId !== id) {
+    return NextResponse.json({ error: "Fijación no encontrada" }, { status: 404 });
+  }
+
+  await prisma.fixation.delete({ where: { id: fixationId } });
+
+  await recomputeContractStatus(id);
+
+  await notifyInternalTeam(
+    `Fijación borrada: ${fixation.contract.contractNumber}`,
+    `Se borró una fijación de ${fixation.fixedQuantity} unidades sobre el contrato ${fixation.contract.contractNumber}; el lote vuelve a estar sin fijar.`
+  );
+
+  return NextResponse.json({ ok: true });
+}

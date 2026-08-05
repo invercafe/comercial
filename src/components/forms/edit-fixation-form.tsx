@@ -18,6 +18,7 @@ export function EditFixationForm({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [price, setPrice] = useState(String(fixedPrice));
   const [date, setDate] = useState(fixedDate);
   const [loading, setLoading] = useState(false);
@@ -41,15 +42,69 @@ export function EditFixationForm({
     router.refresh();
   }
 
+  async function borrar() {
+    setConfirmingDelete(false);
+    setLoading(true);
+    setError("");
+    const res = await fetch(`/api/contratos/${contractId}/fijaciones/${fixationId}`, {
+      method: "DELETE",
+    });
+    setLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(typeof data?.error === "string" ? data.error : "No se pudo borrar");
+      return;
+    }
+    router.refresh();
+  }
+
+  if (confirmingDelete) {
+    return (
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-neutral-500">¿Borrar fijación y dejar el lote sin fijar?</span>
+          <button
+            type="button"
+            disabled={loading}
+            className="font-medium text-red-600 hover:underline"
+            onClick={borrar}
+          >
+            {loading ? "..." : "Sí, borrar"}
+          </button>
+          <button
+            type="button"
+            className="text-neutral-400 hover:underline"
+            onClick={() => setConfirmingDelete(false)}
+          >
+            cancelar
+          </button>
+        </div>
+        {error && <p className="text-xs text-red-600">{error}</p>}
+      </div>
+    );
+  }
+
   if (!editing) {
     return (
-      <button
-        type="button"
-        className="text-xs text-blue-600 hover:underline"
-        onClick={() => setEditing(true)}
-      >
-        editar
-      </button>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="text-xs text-blue-600 hover:underline"
+            onClick={() => setEditing(true)}
+          >
+            editar
+          </button>
+          <button
+            type="button"
+            className="text-xs text-neutral-400 hover:text-red-600 hover:underline"
+            onClick={() => setConfirmingDelete(true)}
+          >
+            borrar
+          </button>
+        </div>
+        {error && <p className="text-xs text-red-600">{error}</p>}
+      </div>
     );
   }
 

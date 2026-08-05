@@ -14,8 +14,15 @@ import {
   calculateContainerCount,
   suggestLotUnidades,
 } from "@/lib/contract-calculations";
-import { getFuturePositions } from "@/lib/futures";
+import { getFuturePositions, suggestFuturePosition } from "@/lib/futures";
 import { getShippingMonths } from "@/lib/shipping-months";
+
+function todayIso() {
+  const now = new Date();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${mm}-${dd}`;
+}
 
 export function NewContractForm() {
   const router = useRouter();
@@ -23,10 +30,10 @@ export function NewContractForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [touchedUnidadesPorContenedor, setTouchedUnidadesPorContenedor] = useState(false);
+  const [touchedFuturePosition, setTouchedFuturePosition] = useState(false);
   const [form, setForm] = useState({
-    contractNumber: "",
     client: "",
-    contractDate: "",
+    contractDate: todayIso(),
     sellerRef: "",
     buyerRef: "",
     broker: "",
@@ -70,6 +77,21 @@ export function NewContractForm() {
   function handleUnidadesPorContenedorChange(value: string) {
     setTouchedUnidadesPorContenedor(true);
     update("unidadesPorContenedor", value);
+  }
+
+  function handleShippingMonthChange(shippingMonth: string) {
+    setForm((f) => ({
+      ...f,
+      shippingMonth,
+      futurePosition: !touchedFuturePosition
+        ? suggestFuturePosition(shippingMonth)
+        : f.futurePosition,
+    }));
+  }
+
+  function handleFuturePositionChange(value: string) {
+    setTouchedFuturePosition(true);
+    update("futurePosition", value);
   }
 
   function handlePriceTypeChange(priceType: string) {
@@ -149,24 +171,17 @@ export function NewContractForm() {
         <form onSubmit={handleSubmit} className="flex flex-col gap-6 pt-2">
           <section className="flex flex-col gap-4">
             <h2 className="text-sm font-semibold text-neutral-900">Identificación</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label>Número de contrato (P.O.)</Label>
-                <Input
-                  required
-                  value={form.contractNumber}
-                  onChange={(e) => update("contractNumber", e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Fecha de contrato</Label>
-                <Input
-                  type="date"
-                  required
-                  value={form.contractDate}
-                  onChange={(e) => update("contractDate", e.target.value)}
-                />
-              </div>
+            <p className="text-xs text-neutral-500">
+              El número de contrato (P.O.) se asigna automáticamente al guardar.
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <Label>Fecha de contrato</Label>
+              <Input
+                type="date"
+                required
+                value={form.contractDate}
+                onChange={(e) => update("contractDate", e.target.value)}
+              />
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -303,7 +318,7 @@ export function NewContractForm() {
                 <Label>Mes de embarque</Label>
                 <Select
                   value={form.shippingMonth}
-                  onChange={(e) => update("shippingMonth", e.target.value)}
+                  onChange={(e) => handleShippingMonthChange(e.target.value)}
                 >
                   <option value="">Seleccionar...</option>
                   {shippingMonths.map((m) => (
@@ -382,7 +397,7 @@ export function NewContractForm() {
                   <Select
                     required
                     value={form.futurePosition}
-                    onChange={(e) => update("futurePosition", e.target.value)}
+                    onChange={(e) => handleFuturePositionChange(e.target.value)}
                   >
                     <option value="">Seleccionar...</option>
                     {futurePositions.map((p) => (
@@ -501,7 +516,14 @@ export function NewContractForm() {
 
           {error && <p className="text-sm text-red-600">{error}</p>}
 
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.push("/contratos")}
+            >
+              Cancelar
+            </Button>
             <Button type="submit" disabled={loading}>
               {loading ? "Guardando..." : "Crear contrato"}
             </Button>

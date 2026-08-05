@@ -2,6 +2,31 @@ import { prisma } from "@/lib/prisma";
 import { suggestLotUnidades } from "@/lib/contract-calculations";
 
 /**
+ * Generates the next sequential contract number as
+ * `{4-digit running sequence}-{day}{month}{year}` (e.g. "0001-050826"), where
+ * the sequence keeps counting up across all contracts ever created (parsed
+ * from the highest existing prefix, not a plain row count, so it survives
+ * deletions) and day/month/year (2-digit) reflect today's date.
+ */
+export async function generateContractNumber() {
+  const contracts = await prisma.contract.findMany({
+    select: { contractNumber: true },
+  });
+  const maxSeq = contracts.reduce((max, c) => {
+    const match = c.contractNumber.match(/^(\d{4})-/);
+    if (!match) return max;
+    const n = parseInt(match[1], 10);
+    return n > max ? n : max;
+  }, 0);
+  const seq = String(maxSeq + 1).padStart(4, "0");
+  const now = new Date();
+  const day = String(now.getDate()).padStart(2, "0");
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const year = String(now.getFullYear()).slice(-2);
+  return `${seq}-${day}${month}${year}`;
+}
+
+/**
  * Keeps a contract's lot rows in sync with its current quantity
  * (FISICO) and additionalLotsFx (ADICIONAL), for contracts that already
  * have lots — e.g. after editing quantity. Only ever adds missing rows;
