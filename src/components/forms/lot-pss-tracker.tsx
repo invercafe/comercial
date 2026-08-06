@@ -37,11 +37,27 @@ export function LotPssTracker({
   const [dhl, setDhl] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [confirmingVoid, setConfirmingVoid] = useState(false);
+  const [confirmingSameDateDecision, setConfirmingSameDateDecision] = useState<
+    "APROBADO" | "RECHAZADO" | null
+  >(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const latest = shipments.length > 0 ? shipments[shipments.length - 1] : null;
   const history = shipments.slice(0, -1);
+  const today = new Date().toISOString().slice(0, 10);
+
+  function handleDecisionClick(status: "APROBADO" | "RECHAZADO") {
+    if (latest?.sentDate === today && confirmingSameDateDecision !== status) {
+      setConfirmingSameDateDecision(status);
+      return;
+    }
+    setConfirmingSameDateDecision(null);
+    patchShipment(
+      { approvalStatus: status },
+      status === "APROBADO" ? "aprobar" : "rechazar"
+    );
+  }
 
   async function createShipment() {
     setLoading("nuevo");
@@ -105,9 +121,11 @@ export function LotPssTracker({
       <>
         <td className="px-4 py-2 text-xs text-neutral-400">No</td>
         <td className="px-4 py-2 text-xs text-neutral-400">—</td>
+        <td className="px-4 py-2 text-xs text-neutral-400">No enviar muestra</td>
         <td className="px-4 py-2 text-xs text-neutral-400">—</td>
-        <td className="px-4 py-2 text-xs text-neutral-400">—</td>
-        <td className="px-4 py-2 text-xs text-neutral-400">—</td>
+        <td className="px-4 py-2">
+          <Badge variant="green">Aprobado sin muestra</Badge>
+        </td>
       </>
     );
   }
@@ -270,14 +288,6 @@ export function LotPssTracker({
               <Badge variant="red">
                 Rechazado {latest.approvalDate ? `(${latest.approvalDate})` : ""}
               </Badge>
-              <button
-                type="button"
-                disabled={loading !== null}
-                className="text-left text-xs text-blue-600 hover:underline"
-                onClick={() => patchShipment({ approvalStatus: null }, "reversar")}
-              >
-                {loading === "reversar" ? "..." : "Reversar"}
-              </button>
               {!registeringNew && (
                 <button
                   type="button"
@@ -288,26 +298,53 @@ export function LotPssTracker({
                 </button>
               )}
             </>
-          ) : (
-            <div className="flex gap-1">
-              <Button
-                type="button"
-                size="sm"
-                disabled={loading !== null}
-                onClick={() => patchShipment({ approvalStatus: "APROBADO" }, "aprobar")}
-              >
-                {loading === "aprobar" ? "..." : "Aprobar"}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                disabled={loading !== null}
-                onClick={() => patchShipment({ approvalStatus: "RECHAZADO" }, "rechazar")}
-              >
-                {loading === "rechazar" ? "..." : "Rechazar"}
-              </Button>
+          ) : latest.dhlTracking ? (
+            <div className="flex flex-col gap-1">
+              <div className="flex gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={loading !== null}
+                  onClick={() => handleDecisionClick("APROBADO")}
+                >
+                  {loading === "aprobar" ? "..." : "Aprobar"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={loading !== null}
+                  onClick={() => handleDecisionClick("RECHAZADO")}
+                >
+                  {loading === "rechazar" ? "..." : "Rechazar"}
+                </Button>
+              </div>
+              {confirmingSameDateDecision && (
+                <div className="flex flex-col gap-1 text-xs">
+                  <span className="text-amber-700">
+                    El envío es de hoy mismo — verifica que no sea un error.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="font-medium text-blue-600 hover:underline"
+                      onClick={() => handleDecisionClick(confirmingSameDateDecision)}
+                    >
+                      Confirmar igual
+                    </button>
+                    <button
+                      type="button"
+                      className="text-neutral-400 hover:underline"
+                      onClick={() => setConfirmingSameDateDecision(null)}
+                    >
+                      cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
+          ) : (
+            <span className="text-xs text-neutral-400">Carga la guía DHL para decidir</span>
           )}
           {history.length > 0 && (
             <button

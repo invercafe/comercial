@@ -51,7 +51,6 @@ model Contract {
   client         String
   contractDate   DateTime
 
-  sellerRef String?
   buyerRef  String?
   broker    String?
   brokerRef String?

@@ -22,7 +22,6 @@ type ContractForEdit = {
   contractNumber: string;
   client: string;
   contractDate: string;
-  sellerRef: string;
   buyerRef: string;
   broker: string;
   brokerRef: string;
@@ -68,7 +67,6 @@ export function EditContractForm({
     contractNumber: contract.contractNumber,
     client: contract.client,
     contractDate: contract.contractDate,
-    sellerRef: contract.sellerRef,
     buyerRef: contract.buyerRef,
     broker: contract.broker,
     brokerRef: contract.brokerRef,
@@ -241,21 +239,12 @@ export function EditContractForm({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label>Seller ref</Label>
-                <Input
-                  value={form.sellerRef}
-                  onChange={(e) => update("sellerRef", e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Buyer ref</Label>
-                <Input
-                  value={form.buyerRef}
-                  onChange={(e) => update("buyerRef", e.target.value)}
-                />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Buyer ref</Label>
+              <Input
+                value={form.buyerRef}
+                onChange={(e) => update("buyerRef", e.target.value)}
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -523,14 +512,26 @@ export function EditContractForm({
 
           <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
             <h2 className="text-sm font-semibold text-neutral-900">PSS (muestra de preembarque)</h2>
-            <label className="flex items-center gap-2 text-sm text-neutral-700">
-              <input
-                type="checkbox"
-                checked={form.pssRequired}
-                onChange={(e) => update("pssRequired", e.target.checked)}
-              />
-              Requiere PSS
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <label className="flex items-center gap-2 text-sm text-neutral-700">
+                <input
+                  type="radio"
+                  name="pssRequired"
+                  checked={form.pssRequired}
+                  onChange={() => update("pssRequired", true)}
+                />
+                Requiere PSS
+              </label>
+              <label className="flex items-center gap-2 text-sm text-neutral-700">
+                <input
+                  type="radio"
+                  name="pssRequired"
+                  checked={!form.pssRequired}
+                  onChange={() => update("pssRequired", false)}
+                />
+                No se requiere PSS
+              </label>
+            </div>
             {form.pssRequired && (
               <div className="flex flex-col gap-1.5 max-w-xs">
                 <Label>Gramos de muestra</Label>

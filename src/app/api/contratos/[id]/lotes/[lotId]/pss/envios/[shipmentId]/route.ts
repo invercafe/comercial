@@ -33,9 +33,34 @@ export async function PATCH(
     return NextResponse.json({ error: "Envío no encontrado" }, { status: 404 });
   }
 
-  // Todo el registro se puede corregir o reversar en cualquier momento: la
-  // fecha, la guía DHL, y la decisión de aprobación (incluso deshacerla,
-  // enviando approvalStatus: null, para volver a "pendiente de aprobación").
+  // Un envío rechazado queda cerrado: no se puede reversar ni volver a
+  // decidir sobre la misma muestra física. Para intentar de nuevo hay que
+  // registrar un envío nuevo (una muestra de reemplazo real).
+  if (shipment.approvalStatus === "RECHAZADO" && parsed.data.approvalStatus !== undefined) {
+    return NextResponse.json(
+      {
+        error:
+          "Esta muestra ya fue rechazada. Registra un nuevo envío antes de volver a decidir.",
+      },
+      { status: 400 }
+    );
+  }
+
+  // Orden obligatorio: primero se digita el número de guía DHL, y solo
+  // después se puede elegir una decisión (Aprobado/Rechazado).
+  if (
+    parsed.data.approvalStatus !== undefined &&
+    parsed.data.approvalStatus !== null &&
+    !(parsed.data.dhlTracking ?? shipment.dhlTracking)
+  ) {
+    return NextResponse.json(
+      { error: "Carga el número de guía DHL antes de decidir la aprobación" },
+      { status: 400 }
+    );
+  }
+
+  // El resto del registro (fecha, guía DHL, y deshacer una aprobación) se
+  // puede corregir en cualquier momento.
   const updated = await prisma.pssShipment.update({
     where: { id: shipmentId },
     data: {

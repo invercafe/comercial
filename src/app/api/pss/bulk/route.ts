@@ -3,12 +3,17 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const bulkSchema = z.object({
-  lotIds: z.array(z.string().min(1)).min(1),
-  sentDate: z.string().min(1),
-  dhlTracking: z.string().optional(),
-  approvalStatus: z.enum(["APROBADO", "RECHAZADO"]).optional(),
-});
+const bulkSchema = z
+  .object({
+    lotIds: z.array(z.string().min(1)).min(1),
+    sentDate: z.string().min(1).optional(),
+    dhlTracking: z.string().optional(),
+    approvalStatus: z.enum(["APROBADO", "RECHAZADO"]).optional(),
+  })
+  .refine((data) => !!data.sentDate !== !!data.approvalStatus, {
+    message:
+      "Registra el envío y decide la aprobación en dos acciones separadas, nunca en la misma",
+  });
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -42,14 +47,36 @@ export async function POST(req: Request) {
 
     const latest = lot.pssShipments[lot.pssShipments.length - 1];
 
+    if (approvalStatus) {
+      // Paso "decisión": solo actúa sobre un envío ya registrado y con guía
+      // DHL cargada; nunca crea ni reemplaza el envío en la misma acción.
+      if (!latest || latest.approvalStatus === "RECHAZADO") {
+        skipped.push({ lotId: lot.id, reason: "Registra primero el envío" });
+        continue;
+      }
+      if (latest.approvalStatus) {
+        skipped.push({ lotId: lot.id, reason: "Ya está aprobado; revierte la decisión primero" });
+        continue;
+      }
+      if (!latest.dhlTracking) {
+        skipped.push({ lotId: lot.id, reason: "Falta cargar la guía DHL antes de decidir" });
+        continue;
+      }
+      await prisma.pssShipment.update({
+        where: { id: latest.id },
+        data: { approvalStatus, approvalDate: new Date() },
+      });
+      applied.push(lot.id);
+      continue;
+    }
+
+    // Paso "envío": registra fecha/guía sin tocar ninguna decisión.
     if (!latest || latest.approvalStatus === "RECHAZADO") {
       await prisma.pssShipment.create({
         data: {
           lotId: lot.id,
-          sentDate: new Date(sentDate),
+          sentDate: new Date(sentDate!),
           dhlTracking: dhlTracking || undefined,
-          approvalStatus: approvalStatus,
-          approvalDate: approvalStatus ? new Date() : undefined,
         },
       });
       applied.push(lot.id);
@@ -57,10 +84,8 @@ export async function POST(req: Request) {
       await prisma.pssShipment.update({
         where: { id: latest.id },
         data: {
-          sentDate: new Date(sentDate),
+          sentDate: new Date(sentDate!),
           dhlTracking: dhlTracking || undefined,
-          approvalStatus: approvalStatus,
-          approvalDate: approvalStatus ? new Date() : undefined,
         },
       });
       applied.push(lot.id);

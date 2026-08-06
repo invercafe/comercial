@@ -33,7 +33,6 @@ const updateContractSchema = z
   .object({
     client: z.string().min(1),
     contractDate: z.string().min(1),
-    sellerRef: z.string().optional(),
     buyerRef: z.string().optional(),
     broker: z.string().optional(),
     brokerRef: z.string().optional(),
@@ -126,7 +125,6 @@ export async function PATCH(
     data: {
       client: data.client,
       contractDate: new Date(data.contractDate),
-      sellerRef: data.sellerRef,
       buyerRef: data.buyerRef,
       broker: data.broker,
       brokerRef: data.brokerRef,

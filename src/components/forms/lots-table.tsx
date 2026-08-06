@@ -64,8 +64,75 @@ export function LotsTable({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const [selectedForFixation, setSelectedForFixation] = useState<Set<string>>(new Set());
+  const [bulkPrice, setBulkPrice] = useState("");
+  const [bulkDate, setBulkDate] = useState(new Date().toISOString().slice(0, 10));
+  const [bulkFixLoading, setBulkFixLoading] = useState(false);
+  const [bulkFixMessage, setBulkFixMessage] = useState("");
+
   const fisicoLots = lots.filter((l) => l.type === "FISICO");
   const adicionalLots = lots.filter((l) => l.type !== "FISICO");
+  const fixableLotIds = isDiferencial
+    ? lots.filter((l) => !l.fixation).map((l) => l.id)
+    : [];
+  const allFixableSelected =
+    fixableLotIds.length > 0 && fixableLotIds.every((id) => selectedForFixation.has(id));
+  const someFixableSelected =
+    !allFixableSelected && fixableLotIds.some((id) => selectedForFixation.has(id));
+
+  function toggleFixationSelection(lotId: string) {
+    setSelectedForFixation((prev) => {
+      const next = new Set(prev);
+      if (next.has(lotId)) next.delete(lotId);
+      else next.add(lotId);
+      return next;
+    });
+  }
+
+  function toggleAllFixationSelection() {
+    setSelectedForFixation((prev) => {
+      const next = new Set(prev);
+      if (allFixableSelected) {
+        fixableLotIds.forEach((id) => next.delete(id));
+      } else {
+        fixableLotIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  }
+
+  function clearFixationSelection() {
+    setSelectedForFixation(new Set());
+    setBulkFixMessage("");
+  }
+
+  async function applyBulkFixation() {
+    setBulkFixLoading(true);
+    setBulkFixMessage("");
+    const res = await fetch(`/api/contratos/${contractId}/lotes/fijaciones/bulk`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lotIds: Array.from(selectedForFixation),
+        fixedPrice: bulkPrice,
+        fixedDate: bulkDate,
+      }),
+    });
+    setBulkFixLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setBulkFixMessage(typeof data?.error === "string" ? data.error : "No se pudo aplicar");
+      return;
+    }
+    const data = await res.json();
+    setBulkFixMessage(
+      `Fijados ${data.applied} lote${data.applied === 1 ? "" : "s"}` +
+        (data.skipped.length > 0 ? ` · ${data.skipped.length} omitido(s)` : "")
+    );
+    setSelectedForFixation(new Set());
+    setBulkPrice("");
+    router.refresh();
+  }
 
   function startEditingDistribution() {
     setRows(
@@ -80,6 +147,7 @@ export function LotsTable({
     );
     setRemovedLotIds([]);
     setError("");
+    setSelectedForFixation(new Set());
     setEditingDistribution(true);
   }
 
@@ -103,6 +171,8 @@ export function LotsTable({
 
   const total = rows.reduce((sum, r) => sum + (Number(r.unidades) || 0), 0);
   const totalMatches = Math.abs(total - contractQuantity) < 1e-6;
+  const savedTotal = fisicoLots.reduce((sum, l) => sum + (l.unidades ?? 0), 0);
+  const savedTotalMatches = Math.abs(savedTotal - contractQuantity) < 1e-6;
   const overweightRow = rows.find((r) => {
     const limit = CONTAINER_KG_LIMITS[r.containerSize];
     if (!limit) return false;
@@ -175,9 +245,66 @@ export function LotsTable({
   }
 
   return (
-    <table className="w-full text-sm">
+    <div className="flex flex-col gap-3">
+      {!editingDistribution && isDiferencial && selectedForFixation.size > 0 && (
+        <div className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
+          <span className="text-sm font-medium text-neutral-900">
+            {selectedForFixation.size} lote{selectedForFixation.size === 1 ? "" : "s"} seleccionado
+            {selectedForFixation.size === 1 ? "" : "s"}
+          </span>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-neutral-500">Precio</label>
+            <Input
+              type="number"
+              step="any"
+              placeholder="Precio"
+              value={bulkPrice}
+              onChange={(e) => setBulkPrice(e.target.value)}
+              className="w-28"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-neutral-500">Fecha de fijación</label>
+            <Input
+              type="date"
+              value={bulkDate}
+              onChange={(e) => setBulkDate(e.target.value)}
+              className="w-40"
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={bulkFixLoading || !bulkPrice}
+            onClick={applyBulkFixation}
+          >
+            {bulkFixLoading ? "Aplicando..." : `Fijar ${selectedForFixation.size}`}
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={clearFixationSelection}>
+            Cancelar selección
+          </Button>
+        </div>
+      )}
+      {bulkFixMessage && <p className="text-xs text-neutral-600">{bulkFixMessage}</p>}
+
+      <table className="w-full text-sm">
       <thead className="text-left text-neutral-500">
         <tr>
+          {isDiferencial && (
+            <th className="pb-2 font-medium">
+              {fixableLotIds.length > 0 && (
+                <input
+                  type="checkbox"
+                  checked={allFixableSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someFixableSelected;
+                  }}
+                  onChange={toggleAllFixationSelection}
+                  title="Seleccionar todos"
+                />
+              )}
+            </th>
+          )}
           <th className="pb-2 font-medium">Lote</th>
           <th className="pb-2 font-medium">Tipo</th>
           <th className="pb-2 font-medium">Sacos</th>
@@ -193,6 +320,17 @@ export function LotsTable({
         {!editingDistribution &&
           lots.map((lot) => (
             <tr key={lot.id} className="border-t border-neutral-100">
+              {isDiferencial && (
+                <td className="py-2">
+                  {!lot.fixation && (
+                    <input
+                      type="checkbox"
+                      checked={selectedForFixation.has(lot.id)}
+                      onChange={() => toggleFixationSelection(lot.id)}
+                    />
+                  )}
+                </td>
+              )}
               <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
               <td className="py-2 text-neutral-600">
                 {lot.type === "FISICO" ? "Físico" : "Adicional"}
@@ -233,6 +371,7 @@ export function LotsTable({
             const overLimit = !!limit && kg > limit;
             return (
               <tr key={row.lotId ?? `new-${i}`} className="border-t border-neutral-100">
+                {isDiferencial && <td className="py-1.5"></td>}
                 <td className="py-1.5 text-neutral-900">
                   {row.lotNumber ? `#${row.lotNumber}` : "nuevo"}
                 </td>
@@ -304,6 +443,7 @@ export function LotsTable({
         {editingDistribution &&
           adicionalLots.map((lot) => (
             <tr key={lot.id} className="border-t border-neutral-100">
+              {isDiferencial && <td className="py-2"></td>}
               <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
               <td className="py-2 text-neutral-600">Adicional</td>
               <td className="py-2 text-neutral-600">—</td>
@@ -318,7 +458,7 @@ export function LotsTable({
       </tbody>
       <tfoot>
         <tr>
-          <td colSpan={isDiferencial ? 9 : 8} className="pt-3">
+          <td colSpan={isDiferencial ? 10 : 8} className="pt-3">
             {editingDistribution ? (
               <div className="flex flex-col gap-2 rounded-md border border-neutral-200 p-3">
                 <div className="flex items-center justify-between">
@@ -358,13 +498,24 @@ export function LotsTable({
                 </div>
               </div>
             ) : (
-              <Button type="button" size="sm" variant="outline" onClick={startEditingDistribution}>
-                Editar distribución
-              </Button>
+              <div className="flex items-center justify-between">
+                <Button type="button" size="sm" variant="outline" onClick={startEditingDistribution}>
+                  Editar distribución
+                </Button>
+                <span
+                  className={cn(
+                    "text-sm font-medium",
+                    savedTotalMatches ? "text-green-700" : "text-red-600"
+                  )}
+                >
+                  Total: {savedTotal} / {contractQuantity} sacos
+                </span>
+              </div>
             )}
           </td>
         </tr>
       </tfoot>
-    </table>
+      </table>
+    </div>
   );
 }
