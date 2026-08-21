@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PriceInput } from "@/components/ui/price-input";
 
 export function LotFixationForm({
   contractId,
@@ -44,13 +45,11 @@ export function LotFixationForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex items-end gap-2">
-      <Input
-        type="number"
-        step="any"
-        placeholder="Precio"
+      <PriceInput
+        placeholder="0.00"
         required
         value={fixedPrice}
-        onChange={(e) => setFixedPrice(e.target.value)}
+        onChange={setFixedPrice}
         className="w-28"
       />
       <Input

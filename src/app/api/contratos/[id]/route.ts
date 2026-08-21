@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
 import { reconcileContractLots } from "@/lib/contracts";
+import { hasAtMostTwoDecimals } from "@/lib/contract-calculations";
 
 export async function GET(
   _req: Request,
@@ -54,6 +55,7 @@ const updateContractSchema = z
       (v) => (v === "" || v === undefined ? undefined : v),
       z.coerce.number().positive().optional()
     ),
+    containerSize: z.string().optional(),
     numeroLotesFisicos: z.preprocess(
       (v) => (v === "" || v === undefined ? undefined : v),
       z.coerce.number().int().positive().optional()
@@ -72,6 +74,10 @@ const updateContractSchema = z
   })
   .refine((data) => data.priceType !== "FIJO" || data.price > 0, {
     message: "El precio debe ser mayor a 0",
+    path: ["price"],
+  })
+  .refine((data) => data.priceType !== "FIJO" || hasAtMostTwoDecimals(data.price), {
+    message: "El precio debe tener el formato 000.00 (máximo 2 decimales)",
     path: ["price"],
   })
   .refine((data) => !data.pssRequired || !!data.pssGrams, {
@@ -147,6 +153,7 @@ export async function PATCH(
       quantity: data.quantity,
       kgPerUnit: data.kgPerUnit,
       unidadesPorContenedor: data.unidadesPorContenedor,
+      containerSize: data.containerSize,
     },
   });
 

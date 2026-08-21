@@ -3,7 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
-import { calculateContractTotals } from "@/lib/contract-calculations";
+import { calculateContractTotals, hasAtMostTwoDecimals } from "@/lib/contract-calculations";
 import { generateContractNumber } from "@/lib/contracts";
 
 const createContractSchema = z
@@ -31,6 +31,7 @@ const createContractSchema = z
       (v) => (v === "" || v === undefined ? undefined : v),
       z.coerce.number().positive().optional()
     ),
+    containerSize: z.string().optional(),
     numeroLotesFisicos: z.preprocess(
       (v) => (v === "" || v === undefined ? undefined : v),
       z.coerce.number().int().positive().optional()
@@ -49,6 +50,10 @@ const createContractSchema = z
   })
   .refine((data) => data.priceType !== "FIJO" || data.price > 0, {
     message: "El precio debe ser mayor a 0",
+    path: ["price"],
+  })
+  .refine((data) => data.priceType !== "FIJO" || hasAtMostTwoDecimals(data.price), {
+    message: "El precio debe tener el formato 000.00 (máximo 2 decimales)",
     path: ["price"],
   })
   .refine((data) => !data.pssRequired || !!data.pssGrams, {
@@ -124,6 +129,7 @@ export async function POST(req: Request) {
       futurePosition: data.priceType === "DIFERENCIAL" ? data.futurePosition : undefined,
       additionalLotsFx: data.priceType === "DIFERENCIAL" ? data.additionalLotsFx ?? 0 : 0,
       unidadesPorContenedor: data.unidadesPorContenedor,
+      containerSize: data.containerSize,
       pssRequired: data.pssRequired ?? false,
       pssGrams: data.pssRequired ? data.pssGrams : undefined,
       pdfUrl: data.pdfUrl,

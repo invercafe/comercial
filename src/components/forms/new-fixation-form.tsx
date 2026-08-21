@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PriceInput } from "@/components/ui/price-input";
 
 export function NewFixationForm({
   contractId,
@@ -68,12 +69,10 @@ export function NewFixationForm({
       </div>
       <div className="flex flex-col gap-1.5">
         <Label>Precio fijado</Label>
-        <Input
-          type="number"
-          step="any"
+        <PriceInput
           required
           value={form.fixedPrice}
-          onChange={(e) => setForm({ ...form, fixedPrice: e.target.value })}
+          onChange={(v) => setForm({ ...form, fixedPrice: v })}
         />
       </div>
       <div className="flex flex-col gap-1.5">

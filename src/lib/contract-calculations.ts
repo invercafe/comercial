@@ -17,6 +17,11 @@ export function formatDiferencial(price: number) {
   return `${sign}${Math.abs(price).toFixed(2)}`;
 }
 
+/** True if a price has at most 2 decimal digits (the "000.00" format the UI enforces on price fields). */
+export function hasAtMostTwoDecimals(value: number) {
+  return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
+}
+
 export function calculateContainerCount(params: {
   quantity: number;
   unidadesPorContenedor?: number | null;

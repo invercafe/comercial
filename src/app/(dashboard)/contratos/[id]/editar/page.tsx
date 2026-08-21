@@ -45,6 +45,7 @@ export default async function EditarContratoPage({
             contract.unidadesPorContenedor !== null
               ? String(contract.unidadesPorContenedor)
               : "",
+          containerSize: contract.containerSize ?? "",
           pssRequired: contract.pssRequired,
           pssGrams: contract.pssGrams !== null ? String(contract.pssGrams) : "",
           pdfUrl: contract.pdfUrl ?? "",

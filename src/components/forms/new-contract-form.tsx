@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PriceInput } from "@/components/ui/price-input";
 import { SignedNumberInput } from "@/components/ui/signed-number-input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -52,6 +53,7 @@ export function NewContractForm() {
     futurePosition: "",
     additionalLotsFx: "0",
     unidadesPorContenedor: "",
+    containerSize: "",
     numeroLotesFisicos: "",
     pssRequired: false,
     pssGrams: "",
@@ -266,6 +268,76 @@ export function NewContractForm() {
                 {totals.equiBags70kg.toFixed(1)} sacos de 70kg
               </div>
             )}
+
+            <div className="rounded-md border border-neutral-200 p-3">
+              <p className="mb-3 text-xs text-neutral-500">
+                Opcional: si este contrato se embarca en varios contenedores y quieres ver cada
+                uno como su propio renglón (con su número ICO, y si es diferencial, su propia
+                fijación), indica las unidades por contenedor. Por defecto se sugiere el
+                equivalente a 19,250 kg (~275 sacos de 70kg, tamaño estándar de 20 pies).
+              </p>
+              <div className="grid grid-cols-3 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Unidades por contenedor</Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={form.unidadesPorContenedor}
+                    onChange={(e) => handleUnidadesPorContenedorChange(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Número de lotes físicos</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      step="1"
+                      value={form.numeroLotesFisicos}
+                      onChange={(e) => update("numeroLotesFisicos", e.target.value)}
+                    />
+                    {suggestedContainerCount !== null && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          update(
+                            "numeroLotesFisicos",
+                            String(Math.round(suggestedContainerCount))
+                          )
+                        }
+                      >
+                        Usar {suggestedContainerCount.toFixed(1)}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Número de contenedores</Label>
+                  <Input
+                    disabled
+                    value={
+                      suggestedContainerCount !== null
+                        ? suggestedContainerCount.toFixed(2)
+                        : ""
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5 max-w-xs">
+              <Label>Tamaño de contenedor</Label>
+              <Select
+                value={form.containerSize}
+                onChange={(e) => update("containerSize", e.target.value)}
+              >
+                <option value="">Seleccionar...</option>
+                <option value="20">20 pies</option>
+                <option value="40">40 pies</option>
+                <option value="OTRO">Otro</option>
+              </Select>
+            </div>
           </section>
 
           <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
@@ -361,12 +433,10 @@ export function NewContractForm() {
                     onChange={(v) => update("price", v)}
                   />
                 ) : (
-                  <Input
-                    type="number"
-                    step="any"
+                  <PriceInput
                     required
                     value={form.price}
-                    onChange={(e) => update("price", e.target.value)}
+                    onChange={(v) => update("price", v)}
                   />
                 )}
                 {form.priceType === "DIFERENCIAL" && (
@@ -412,52 +482,6 @@ export function NewContractForm() {
                 lotes adicionales: {totals.total275BagsPfLots.toFixed(2)} lotes
               </div>
             )}
-
-            <div className="rounded-md border border-neutral-200 p-3">
-              <p className="mb-3 text-xs text-neutral-500">
-                Opcional: si este contrato se embarca en varios contenedores y quieres ver cada
-                uno como su propio renglón (con su número ICO, y si es diferencial, su propia
-                fijación), indica las unidades por contenedor. Por defecto se sugiere el
-                equivalente a 19,250 kg (~275 sacos de 70kg, tamaño estándar de 20 pies).
-              </p>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <Label>Unidades por contenedor</Label>
-                  <Input
-                    type="number"
-                    step="any"
-                    value={form.unidadesPorContenedor}
-                    onChange={(e) => handleUnidadesPorContenedorChange(e.target.value)}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label>Número de lotes físicos</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      type="number"
-                      step="1"
-                      value={form.numeroLotesFisicos}
-                      onChange={(e) => update("numeroLotesFisicos", e.target.value)}
-                    />
-                    {suggestedContainerCount !== null && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          update(
-                            "numeroLotesFisicos",
-                            String(Math.round(suggestedContainerCount))
-                          )
-                        }
-                      >
-                        Usar {suggestedContainerCount.toFixed(1)}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
           </section>
 
           <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">

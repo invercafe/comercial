@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PriceInput } from "@/components/ui/price-input";
 import { Select } from "@/components/ui/select";
 import { EditableSelect } from "@/components/forms/editable-select";
 import { IcoLotNumberAssigner } from "@/components/forms/ico-lot-number-assigner";
@@ -254,14 +255,7 @@ export function LotsTable({
           </span>
           <div className="flex flex-col gap-1">
             <label className="text-xs text-neutral-500">Precio</label>
-            <Input
-              type="number"
-              step="any"
-              placeholder="Precio"
-              value={bulkPrice}
-              onChange={(e) => setBulkPrice(e.target.value)}
-              className="w-28"
-            />
+            <PriceInput value={bulkPrice} onChange={setBulkPrice} className="w-28" />
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-xs text-neutral-500">Fecha de fijación</label>

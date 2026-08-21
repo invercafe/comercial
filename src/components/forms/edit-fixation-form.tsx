@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PriceInput } from "@/components/ui/price-input";
 
 export function EditFixationForm({
   contractId,
@@ -111,13 +112,7 @@ export function EditFixationForm({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <Input
-          type="number"
-          step="any"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          className="w-24"
-        />
+        <PriceInput value={price} onChange={setPrice} className="w-24" />
         <Input
           type="date"
           value={date}

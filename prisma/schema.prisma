@@ -73,6 +73,7 @@ model Contract {
   futurePosition        String?
   additionalLotsFx      Float?  @default(0)
   unidadesPorContenedor Float?
+  containerSize         String?
 
   pssRequired Boolean @default(false)
   pssGrams    Float?

@@ -4,9 +4,13 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
 import { recomputeContractStatus } from "@/lib/contracts";
+import { hasAtMostTwoDecimals } from "@/lib/contract-calculations";
 
 const createLotFixationSchema = z.object({
-  fixedPrice: z.coerce.number().positive(),
+  fixedPrice: z.coerce
+    .number()
+    .positive()
+    .refine(hasAtMostTwoDecimals, "El precio debe tener el formato 000.00 (máximo 2 decimales)"),
   fixedDate: z.string().min(1),
   notes: z.string().optional(),
 });
