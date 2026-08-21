@@ -180,10 +180,15 @@ export async function PATCH(
       await prisma.contractLot.createMany({ data: lots });
     }
   } else if (hasLots) {
-    // El contrato ya tenía lotes: si la cantidad, el tamaño de contenedor o
-    // los lotes adicionales cambiaron, se completan los renglones que
-    // falten (nunca se borran ni renumeran los ya existentes).
-    await reconcileContractLots(contract.id);
+    // El contrato ya tenía lotes: si cambió el kg por unidad o las unidades
+    // por contenedor, se reparticiona la cantidad completa según el nuevo
+    // tamaño (solo si ningún lote físico tiene aún fijación, ICO o PSS). En
+    // cualquier otro caso solo se completan los renglones que falten, sin
+    // borrar ni renumerar los ya existentes.
+    const containerConfigChanged =
+      Math.abs(existing.kgPerUnit - data.kgPerUnit) > 1e-9 ||
+      Math.abs((existing.unidadesPorContenedor ?? 0) - (data.unidadesPorContenedor ?? 0)) > 1e-9;
+    await reconcileContractLots(contract.id, { repartition: containerConfigChanged });
   }
 
   await notifyInternalTeam(

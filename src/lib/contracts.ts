@@ -29,54 +29,103 @@ export async function generateContractNumber() {
 /**
  * Keeps a contract's lot rows in sync with its current quantity
  * (FISICO) and additionalLotsFx (ADICIONAL), for contracts that already
- * have lots — e.g. after editing quantity. Only ever adds missing rows;
- * existing ones are never removed or renumbered, since that could orphan
- * fixations, ICO numbers, or PSS history already tied to them.
+ * have lots — e.g. after editing quantity. By default this only ever adds
+ * missing rows; existing ones are never removed or renumbered, since that
+ * could orphan fixations, ICO numbers, or PSS history already tied to them.
  *
  * FISICO lots each carry their own `unidades` (sacos), which can differ
- * lot to lot once a user redistributes them — so instead of assuming a
- * uniform container size, this only tops up the shortfall between what's
+ * lot to lot once a user redistributes them — so the top-up path assumes
+ * no uniform container size and only fills the shortfall between what's
  * already assigned to existing lots and the contract's total quantity.
+ *
+ * When `repartition` is true (the per-container size changed, e.g. kg por
+ * unidad or unidades por contenedor were edited) and none of the FISICO
+ * lots have a fixation, ICO number, or PSS shipment yet, the FISICO rows
+ * are instead fully deleted and rebuilt against the new container size —
+ * since nothing real-world is tied to them, there's nothing to orphan.
+ * ADICIONAL lots get the same treatment only when they're all untouched
+ * too; otherwise they're left exactly as they are (still just topped up).
  */
-export async function reconcileContractLots(contractId: string) {
+export async function reconcileContractLots(
+  contractId: string,
+  { repartition = false }: { repartition?: boolean } = {}
+) {
   const contract = await prisma.contract.findUniqueOrThrow({
     where: { id: contractId },
-    include: { lots: true },
+    include: { lots: { include: { fixations: true, pssShipments: true } } },
   });
 
   if (contract.lots.length === 0) return;
 
+  const isTouched = (lot: (typeof contract.lots)[number]) =>
+    lot.fixations.length > 0 || lot.pssShipments.length > 0 || Boolean(lot.icoLotNumber);
+
   const fisicoLots = contract.lots.filter((l) => l.type === "FISICO");
-  const fisicoShortfall =
-    contract.quantity - fisicoLots.reduce((sum, l) => sum + (l.unidades ?? 0), 0);
+  const adicionalLots = contract.lots.filter((l) => l.type === "ADICIONAL");
+  const fisicoAllUntouched = fisicoLots.every((l) => !isTouched(l));
+  const adicionalAllUntouched = adicionalLots.every((l) => !isTouched(l));
 
   const targetAdicional =
     contract.priceType === "DIFERENCIAL" ? Math.round(contract.additionalLotsFx ?? 0) : 0;
-  const currentAdicional = contract.lots.filter((l) => l.type === "ADICIONAL").length;
 
+  const removedLotIds: string[] = [];
   const newLots: { contractId: string; lotNumber: number; type: string; unidades?: number }[] = [];
-  let nextNumber = Math.max(0, ...contract.lots.map((l) => l.lotNumber)) + 1;
 
-  if (fisicoShortfall > 1e-6) {
-    const standardLot = suggestLotUnidades(contract.kgPerUnit);
-    let remaining = fisicoShortfall;
+  if (repartition && fisicoAllUntouched) {
+    const containerSize =
+      contract.unidadesPorContenedor && contract.unidadesPorContenedor > 0
+        ? contract.unidadesPorContenedor
+        : suggestLotUnidades(contract.kgPerUnit);
+
+    removedLotIds.push(...fisicoLots.map((l) => l.id));
+    let remaining = contract.quantity;
+    let nextNumber = 1;
     while (remaining > 1e-6) {
-      const unidades = standardLot > 0 ? Math.min(standardLot, remaining) : remaining;
+      const unidades = containerSize > 0 ? Math.min(containerSize, remaining) : remaining;
       newLots.push({ contractId, lotNumber: nextNumber++, type: "FISICO", unidades });
       remaining -= unidades;
     }
-  }
-  if (targetAdicional > currentAdicional) {
-    for (let i = 0; i < targetAdicional - currentAdicional; i++) {
-      newLots.push({ contractId, lotNumber: nextNumber++, type: "ADICIONAL" });
+
+    if (adicionalAllUntouched) {
+      removedLotIds.push(...adicionalLots.map((l) => l.id));
+      for (let i = 0; i < targetAdicional; i++) {
+        newLots.push({ contractId, lotNumber: nextNumber++, type: "ADICIONAL" });
+      }
+    } else {
+      nextNumber = Math.max(nextNumber, ...adicionalLots.map((l) => l.lotNumber + 1));
+      if (targetAdicional > adicionalLots.length) {
+        for (let i = 0; i < targetAdicional - adicionalLots.length; i++) {
+          newLots.push({ contractId, lotNumber: nextNumber++, type: "ADICIONAL" });
+        }
+      }
+    }
+  } else {
+    const fisicoShortfall =
+      contract.quantity - fisicoLots.reduce((sum, l) => sum + (l.unidades ?? 0), 0);
+    let nextNumber = Math.max(0, ...contract.lots.map((l) => l.lotNumber)) + 1;
+
+    if (fisicoShortfall > 1e-6) {
+      const standardLot = suggestLotUnidades(contract.kgPerUnit);
+      let remaining = fisicoShortfall;
+      while (remaining > 1e-6) {
+        const unidades = standardLot > 0 ? Math.min(standardLot, remaining) : remaining;
+        newLots.push({ contractId, lotNumber: nextNumber++, type: "FISICO", unidades });
+        remaining -= unidades;
+      }
+    }
+    if (targetAdicional > adicionalLots.length) {
+      for (let i = 0; i < targetAdicional - adicionalLots.length; i++) {
+        newLots.push({ contractId, lotNumber: nextNumber++, type: "ADICIONAL" });
+      }
     }
   }
 
-  if (newLots.length > 0) {
-    await prisma.contractLot.createMany({ data: newLots });
-  }
+  await prisma.$transaction([
+    ...removedLotIds.map((lotId) => prisma.contractLot.delete({ where: { id: lotId } })),
+    ...(newLots.length > 0 ? [prisma.contractLot.createMany({ data: newLots })] : []),
+  ]);
 
-  return { added: newLots.length };
+  return { added: newLots.length, removed: removedLotIds.length };
 }
 
 export async function recomputeContractStatus(contractId: string) {
