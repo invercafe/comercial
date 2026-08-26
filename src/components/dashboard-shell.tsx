@@ -6,11 +6,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { LogoutButton } from "@/components/logout-button";
 import { cn } from "@/lib/utils";
 
-const SIDEBAR_ITEMS = [
-  { href: "/", label: "Dashboard" },
+const MID_ITEMS = [
   { href: "/sourcing", label: "Sourcing" },
   { href: "/industrial", label: "Industrial" },
-  { href: "/export", label: "Export" },
+];
+
+const BOTTOM_ITEMS = [
   { href: "/treasury", label: "Treasury" },
   { href: "/bi-dashboard", label: "BI Dashboard" },
   { href: "/correos", label: "Correos" },
@@ -18,7 +19,22 @@ const SIDEBAR_ITEMS = [
   { href: "/listas", label: "Listas", adminOnly: true },
 ];
 
-const VENTAS_ROUTES = ["/contratos", "/pss"];
+const SUBMENUS = {
+  ventas: {
+    label: "Ventas",
+    routes: ["/contratos"],
+    defaultHref: "/contratos",
+    links: [{ href: "/contratos", label: "Contratos" }],
+  },
+  export: {
+    label: "Export",
+    routes: ["/pss"],
+    defaultHref: "/pss",
+    links: [{ href: "/pss", label: "PSS" }],
+  },
+} as const;
+
+type SubmenuKey = keyof typeof SUBMENUS;
 
 export function DashboardShell({
   userName,
@@ -31,23 +47,22 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [ventasOpen, setVentasOpen] = useState(false);
+  const [openSubmenu, setOpenSubmenu] = useState<SubmenuKey | null>(null);
 
-  const isVentasRoute = VENTAS_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(`${route}/`)
-  );
-  const showVentasBar = ventasOpen;
+  const isSubmenuRoute = (key: SubmenuKey) =>
+    SUBMENUS[key].routes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 
-  function openVentas() {
-    setVentasOpen(true);
-    if (!isVentasRoute) router.push("/contratos");
+  function openSubmenuByKey(key: SubmenuKey) {
+    setOpenSubmenu(key);
+    if (!isSubmenuRoute(key)) router.push(SUBMENUS[key].defaultHref);
   }
 
-  // Cerrar la barra de Ventas al navegar fuera de sus secciones (ej. al
+  // Cerrar la barra abierta al navegar fuera de sus secciones (ej. al
   // hacer click en Dashboard u otra opción del menú izquierdo).
   useEffect(() => {
-    if (!isVentasRoute) setVentasOpen(false);
-  }, [isVentasRoute]);
+    setOpenSubmenu((current) => (current && !isSubmenuRoute(current) ? null : current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
 
   return (
     <div className="flex min-h-screen">
@@ -61,7 +76,7 @@ export function DashboardShell({
         <nav className="flex flex-1 flex-col gap-1 px-2 py-4 text-sm text-neutral-600">
           <Link
             href="/"
-            onClick={() => setVentasOpen(false)}
+            onClick={() => setOpenSubmenu(null)}
             className={cn(
               "rounded-md px-2 py-1.5 hover:bg-neutral-100 hover:text-neutral-900",
               pathname === "/" && "bg-neutral-100 text-neutral-900"
@@ -71,29 +86,50 @@ export function DashboardShell({
           </Link>
           <button
             type="button"
-            onClick={openVentas}
+            onClick={() => openSubmenuByKey("ventas")}
             className={cn(
               "rounded-md px-2 py-1.5 text-left hover:bg-neutral-100 hover:text-neutral-900",
-              isVentasRoute && "bg-neutral-100 text-neutral-900"
+              isSubmenuRoute("ventas") && "bg-neutral-100 text-neutral-900"
             )}
           >
-            Ventas
+            {SUBMENUS.ventas.label}
           </button>
-          {SIDEBAR_ITEMS.slice(1)
-            .filter((item) => !item.adminOnly || role === "ADMIN")
-            .map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setVentasOpen(false)}
-                className={cn(
-                  "rounded-md px-2 py-1.5 hover:bg-neutral-100 hover:text-neutral-900",
-                  pathname === item.href && "bg-neutral-100 text-neutral-900"
-                )}
-              >
-                {item.label}
-              </Link>
-            ))}
+          {MID_ITEMS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setOpenSubmenu(null)}
+              className={cn(
+                "rounded-md px-2 py-1.5 hover:bg-neutral-100 hover:text-neutral-900",
+                pathname === item.href && "bg-neutral-100 text-neutral-900"
+              )}
+            >
+              {item.label}
+            </Link>
+          ))}
+          <button
+            type="button"
+            onClick={() => openSubmenuByKey("export")}
+            className={cn(
+              "rounded-md px-2 py-1.5 text-left hover:bg-neutral-100 hover:text-neutral-900",
+              isSubmenuRoute("export") && "bg-neutral-100 text-neutral-900"
+            )}
+          >
+            {SUBMENUS.export.label}
+          </button>
+          {BOTTOM_ITEMS.filter((item) => !item.adminOnly || role === "ADMIN").map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setOpenSubmenu(null)}
+              className={cn(
+                "rounded-md px-2 py-1.5 hover:bg-neutral-100 hover:text-neutral-900",
+                pathname === item.href && "bg-neutral-100 text-neutral-900"
+              )}
+            >
+              {item.label}
+            </Link>
+          ))}
         </nav>
 
         <div className="flex flex-col gap-2 border-t border-neutral-200 px-4 py-4 text-sm text-neutral-600">
@@ -107,14 +143,13 @@ export function DashboardShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {showVentasBar && (
+        {openSubmenu && (
           <header className="flex items-center justify-end gap-4 border-b border-neutral-200 bg-white px-6 py-3 text-sm text-neutral-600">
-            <Link href="/contratos" className="hover:text-neutral-900">
-              Contratos
-            </Link>
-            <Link href="/pss" className="hover:text-neutral-900">
-              PSS
-            </Link>
+            {SUBMENUS[openSubmenu].links.map((link) => (
+              <Link key={link.href} href={link.href} className="hover:text-neutral-900">
+                {link.label}
+              </Link>
+            ))}
           </header>
         )}
 
