@@ -71,6 +71,10 @@ export function LotsTable({
   const [bulkFixLoading, setBulkFixLoading] = useState(false);
   const [bulkFixMessage, setBulkFixMessage] = useState("");
 
+  const [selectedForIco, setSelectedForIco] = useState<Set<string>>(new Set());
+  const [bulkIcoLoading, setBulkIcoLoading] = useState(false);
+  const [bulkIcoMessage, setBulkIcoMessage] = useState("");
+
   const fisicoLots = lots.filter((l) => l.type === "FISICO");
   const adicionalLots = lots.filter((l) => l.type !== "FISICO");
   const fixableLotIds = isDiferencial
@@ -80,6 +84,13 @@ export function LotsTable({
     fixableLotIds.length > 0 && fixableLotIds.every((id) => selectedForFixation.has(id));
   const someFixableSelected =
     !allFixableSelected && fixableLotIds.some((id) => selectedForFixation.has(id));
+
+  const icoAssignableLotIds = lots
+    .filter((l) => l.type === "FISICO" && !l.icoLotNumber)
+    .map((l) => l.id);
+  const allIcoSelected =
+    icoAssignableLotIds.length > 0 && icoAssignableLotIds.every((id) => selectedForIco.has(id));
+  const someIcoSelected = !allIcoSelected && icoAssignableLotIds.some((id) => selectedForIco.has(id));
 
   function toggleFixationSelection(lotId: string) {
     setSelectedForFixation((prev) => {
@@ -105,6 +116,55 @@ export function LotsTable({
   function clearFixationSelection() {
     setSelectedForFixation(new Set());
     setBulkFixMessage("");
+  }
+
+  function toggleIcoSelection(lotId: string) {
+    setSelectedForIco((prev) => {
+      const next = new Set(prev);
+      if (next.has(lotId)) next.delete(lotId);
+      else next.add(lotId);
+      return next;
+    });
+  }
+
+  function toggleAllIcoSelection() {
+    setSelectedForIco((prev) => {
+      const next = new Set(prev);
+      if (allIcoSelected) {
+        icoAssignableLotIds.forEach((id) => next.delete(id));
+      } else {
+        icoAssignableLotIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  }
+
+  function clearIcoSelection() {
+    setSelectedForIco(new Set());
+    setBulkIcoMessage("");
+  }
+
+  async function applyBulkIco() {
+    setBulkIcoLoading(true);
+    setBulkIcoMessage("");
+    const res = await fetch(`/api/contratos/${contractId}/lotes/ico/bulk`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lotIds: Array.from(selectedForIco) }),
+    });
+    setBulkIcoLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setBulkIcoMessage(typeof data?.error === "string" ? data.error : "No se pudo asignar");
+      return;
+    }
+    const data = await res.json();
+    setBulkIcoMessage(
+      `Asignados ${data.applied} número${data.applied === 1 ? "" : "s"} ICO` +
+        (data.skipped.length > 0 ? ` · ${data.skipped.length} omitido(s)` : "")
+    );
+    setSelectedForIco(new Set());
+    router.refresh();
   }
 
   async function applyBulkFixation() {
@@ -281,6 +341,22 @@ export function LotsTable({
       )}
       {bulkFixMessage && <p className="text-xs text-neutral-600">{bulkFixMessage}</p>}
 
+      {!editingDistribution && selectedForIco.size > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <span className="text-sm font-medium text-neutral-900">
+            {selectedForIco.size} lote{selectedForIco.size === 1 ? "" : "s"} seleccionado
+            {selectedForIco.size === 1 ? "" : "s"}
+          </span>
+          <Button type="button" size="sm" disabled={bulkIcoLoading} onClick={applyBulkIco}>
+            {bulkIcoLoading ? "Asignando..." : `Asignar Nº ICO a ${selectedForIco.size}`}
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={clearIcoSelection}>
+            Cancelar selección
+          </Button>
+        </div>
+      )}
+      {bulkIcoMessage && <p className="text-xs text-neutral-600">{bulkIcoMessage}</p>}
+
       <table className="w-full text-sm">
       <thead className="text-left text-neutral-500">
         <tr>
@@ -304,7 +380,22 @@ export function LotsTable({
           <th className="pb-2 font-medium">Sacos</th>
           <th className="pb-2 font-medium">Contenedor</th>
           <th className="pb-2 font-medium">Puerto</th>
-          <th className="pb-2 font-medium">Nº ICO</th>
+          <th className="pb-2 font-medium">
+            <div className="flex items-center gap-1">
+              {icoAssignableLotIds.length > 0 && (
+                <input
+                  type="checkbox"
+                  checked={allIcoSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someIcoSelected;
+                  }}
+                  onChange={toggleAllIcoSelection}
+                  title="Seleccionar todos"
+                />
+              )}
+              Nº ICO
+            </div>
+          </th>
           <th className="pb-2 font-medium">PSS</th>
           {isDiferencial && <th className="pb-2 font-medium">Estado</th>}
           <th className="pb-2 font-medium">Acción</th>
@@ -350,7 +441,18 @@ export function LotsTable({
                   "—"
                 )}
               </td>
-              <td className="py-2">{renderIco(lot)}</td>
+              <td className="py-2">
+                <div className="flex items-center gap-2">
+                  {lot.type === "FISICO" && !lot.icoLotNumber && (
+                    <input
+                      type="checkbox"
+                      checked={selectedForIco.has(lot.id)}
+                      onChange={() => toggleIcoSelection(lot.id)}
+                    />
+                  )}
+                  {renderIco(lot)}
+                </div>
+              </td>
               <td className="py-2">{renderPss(lot)}</td>
               {isDiferencial && <td className="py-2 text-neutral-600">{renderEstado(lot)}</td>}
               <td className="py-2">{isDiferencial ? renderAccion(lot) : null}</td>
