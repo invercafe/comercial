@@ -9,6 +9,7 @@ export const LIST_CATEGORIES: { category: string; label: string }[] = [
   { category: "CERT_GROUP", label: "Grupo de certificación" },
   { category: "SHIPPING_HALF", label: "Quincena de embarque" },
   { category: "PORT", label: "Puerto" },
+  { category: "BANCO", label: "Banco" },
 ];
 
 // La posición de futuro y el mes de embarque ya no se administran aquí: se

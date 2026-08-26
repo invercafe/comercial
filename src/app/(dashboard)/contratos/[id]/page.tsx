@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import {
   calculateContractTotals,
+  currentForward,
   displayContractStatus,
   formatDiferencial,
   summarizePssStatus,
@@ -30,7 +31,7 @@ export default async function ContratoDetailPage({
   const contract = await prisma.contract.findUnique({
     where: { id },
     include: {
-      fixations: { orderBy: { fixedDate: "asc" } },
+      fixations: { orderBy: { fixedDate: "asc" }, include: { forwards: true } },
       lots: {
         include: {
           fixations: true,
@@ -66,6 +67,9 @@ export default async function ContratoDetailPage({
   });
 
   const pssStatus = summarizePssStatus(contract.pssRequired, contract.lots);
+
+  const approvedFixations = contract.fixations.filter((f) => f.approvalStatus === "APROBADO");
+  const coveredFixations = approvedFixations.filter((f) => currentForward(f.forwards) !== null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -199,6 +203,23 @@ export default async function ContratoDetailPage({
             </div>
           </CardContent>
         </Card>
+        {isDiferencial && approvedFixations.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Cobertura FX</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-neutral-900">
+              <div className="flex flex-col gap-1.5">
+                <Badge variant={coveredFixations.length >= approvedFixations.length ? "green" : "orange"}>
+                  {coveredFixations.length} / {approvedFixations.length} cubiertos
+                </Badge>
+                <Link href="/treasury" className="text-xs text-blue-600 hover:underline">
+                  Gestionar en Treasury →
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {contract.pdfUrl && (

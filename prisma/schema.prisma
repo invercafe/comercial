@@ -30,6 +30,17 @@ enum ApprovalStatus {
   RECHAZADO
 }
 
+enum FxDeliveryType {
+  DELIVERY
+  NON_DELIVERY
+}
+
+enum FxForwardStatus {
+  ACTIVO
+  LIQUIDADO
+  ROLLOVER
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -43,6 +54,7 @@ model User {
   contractsApproved Contract[] @relation("ContractApprovedBy")
   fixationsCreated  Fixation[] @relation("FixationCreatedBy")
   fixationsApproved Fixation[] @relation("FixationApprovedBy")
+  forwardsCreated   Forward[]  @relation("ForwardCreatedBy")
 }
 
 model Contract {
@@ -157,6 +169,40 @@ model Fixation {
   approvedBy      User?          @relation("FixationApprovedBy", fields: [approvedById], references: [id])
   approvedAt      DateTime?
   approvalComment String?
+
+  forwards Forward[]
+}
+
+model Forward {
+  id         String   @id @default(cuid())
+  fixationId String
+  fixation   Fixation @relation(fields: [fixationId], references: [id])
+
+  // Si este forward nace de un rollover, apunta al que reemplaza.
+  previousForwardId String?  @unique
+  previousForward   Forward? @relation("ForwardRollover", fields: [previousForwardId], references: [id])
+  rolledInto        Forward? @relation("ForwardRollover")
+
+  bank            String
+  referenceNumber String?
+  deliveryType    FxDeliveryType
+  status          FxForwardStatus @default(ACTIVO)
+
+  tradeDate     DateTime
+  maturityDate  DateTime
+  notionalUsd   Float
+  spotRate      Float
+  forwardPoints Float
+  allInRate     Float
+
+  // Se llenan al liquidar (normal o anticipado) o al cerrar por rollover.
+  settlementDate DateTime?
+  settlementRate Float?
+  notes          String?
+
+  createdById String
+  createdBy   User     @relation("ForwardCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
 }
 
 model EmailNotification {

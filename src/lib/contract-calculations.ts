@@ -63,6 +63,35 @@ export function calculateFixationKg(
   return fixation.fixedQuantity * contract.kgPerUnit;
 }
 
+const LB_PER_KG = 2.2046226218;
+
+/**
+ * Suggested (editable) USD notional for hedging a fixation: the kg it covers,
+ * converted to lb, times the total price per lb actually invoiced — which for
+ * a DIFERENCIAL contract is the NY fix (fixedPrice) plus the contract's
+ * differential, not the fix alone.
+ */
+export function estimateFixationUsdValue(
+  fixation: Parameters<typeof calculateFixationKg>[0] & { fixedPrice: number },
+  contract: Parameters<typeof calculateFixationKg>[1] & { priceType: string; price: number }
+) {
+  const kg = calculateFixationKg(fixation, contract);
+  const pricePerLb =
+    contract.priceType === "DIFERENCIAL" ? fixation.fixedPrice + contract.price : fixation.fixedPrice;
+  return (kg * LB_PER_KG * pricePerLb) / 100;
+}
+
+/**
+ * The "vigente" forward among a fixation's forwards — the one nothing else
+ * claims as its previousForwardId, i.e. the head of the rollover chain.
+ */
+export function currentForward<T extends { id: string; previousForwardId: string | null }>(
+  forwards: T[]
+): T | null {
+  if (forwards.length === 0) return null;
+  return forwards.find((f) => !forwards.some((other) => other.previousForwardId === f.id)) ?? null;
+}
+
 type PssLot = {
   type: string;
   pssShipments: { approvalStatus: string | null }[];
