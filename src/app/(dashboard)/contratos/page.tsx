@@ -48,7 +48,7 @@ export default async function ContratosPage({
       },
     },
     include: {
-      fixations: { include: { lot: true } },
+      fixations: { include: { lot: true, forwards: true } },
       lots: {
         include: {
           fixations: true,
@@ -94,6 +94,7 @@ export default async function ContratosPage({
       futurePosition: c.futurePosition ?? "",
       fixedKg,
       pssStatus: summarizePssStatus(c.pssRequired, c.lots),
+      hasForward: c.fixations.some((f) => f.forwards.length > 0),
       status: c.status,
       approvalStatus: c.approvalStatus,
       lots,
@@ -115,7 +116,7 @@ export default async function ContratosPage({
         return matches ? [r] : [];
       });
 
-  const csvRows = filteredRows.map(({ lots, pssStatus, ...r }) => ({
+  const csvRows = filteredRows.map(({ lots, pssStatus, hasForward, ...r }) => ({
     ...r,
     price: r.priceType === "DIFERENCIAL" ? formatDiferencial(r.price) : r.price.toFixed(2),
     equiBags70kg: r.equiBags70kg.toFixed(1),
@@ -199,6 +200,7 @@ export default async function ContratosPage({
               <th className="px-4 py-2 font-medium">Mes embarque</th>
               <th className="px-4 py-2 font-medium">Nº ICO</th>
               <th className="px-4 py-2 font-medium">PSS</th>
+              <th className="px-4 py-2 font-medium">FWD</th>
             </tr>
           </thead>
           <tbody>
@@ -237,6 +239,11 @@ export default async function ContratosPage({
                   <td className="px-4 py-2 text-neutral-600">—</td>
                   <td className="px-4 py-2">
                     <Badge variant={pssVariant[r.pssStatus.tone]}>{r.pssStatus.label}</Badge>
+                  </td>
+                  <td className="px-4 py-2">
+                    <Badge variant={r.hasForward ? "green" : "red"}>
+                      {r.hasForward ? "FWD" : "Sin FWD"}
+                    </Badge>
                   </td>
                 </tr>
                 {r.lots.map((lot) => {
@@ -325,6 +332,7 @@ export default async function ContratosPage({
                           </Badge>
                         )}
                       </td>
+                      <td className="px-4 py-1.5"></td>
                     </tr>
                   );
                 })}
@@ -332,7 +340,7 @@ export default async function ContratosPage({
             ))}
             {filteredRows.length === 0 && (
               <tr>
-                <td colSpan={12} className="px-4 py-6 text-center text-neutral-400">
+                <td colSpan={13} className="px-4 py-6 text-center text-neutral-400">
                   No hay contratos que coincidan con los filtros.
                 </td>
               </tr>

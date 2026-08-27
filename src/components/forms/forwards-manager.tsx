@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { currentForward } from "@/lib/contract-calculations";
 import { ForwardRegistrationForm } from "@/components/forms/forward-registration-form";
@@ -28,6 +30,8 @@ type FixationData = {
   fixedPrice: number;
   fixedDate: string;
   lotNumber: number | null;
+  lotType: string | null;
+  icoLotNumber: string | null;
   suggestedUsd: number;
   forwards: ForwardData[];
 };
@@ -39,15 +43,68 @@ type ContractData = {
   fixations: FixationData[];
 };
 
+type Filter = "all" | "covered" | "uncovered";
+
+// Los lotes ADICIONAL son solo financieros (sin café físico) y no generan un
+// cobro en USD real, así que no aplica registrarles forward. Las fijaciones
+// a nivel de contrato (sin lote, lotType null) sí representan café físico.
+function isApplicable(fixation: FixationData) {
+  return fixation.lotType === null || fixation.lotType === "FISICO";
+}
+
 export function ForwardsManager({ contracts }: { contracts: ContractData[] }) {
-  if (contracts.length === 0) {
-    return <p className="text-sm text-neutral-400">No hay fijaciones aprobadas todavía.</p>;
-  }
+  const [filter, setFilter] = useState<Filter>("all");
+
+  const visibleContracts = contracts
+    .map((contract) => ({
+      ...contract,
+      fixations: contract.fixations.filter((fixation) => {
+        if (filter === "all") return true;
+        const applicable = isApplicable(fixation);
+        if (!applicable) return false;
+        const covered = currentForward(fixation.forwards) !== null;
+        return filter === "covered" ? covered : !covered;
+      }),
+    }))
+    .filter((contract) => contract.fixations.length > 0);
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold text-neutral-900">Treasury</h1>
-      {contracts.map((contract) => (
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold text-neutral-900">Treasury</h1>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={filter === "all" ? "primary" : "outline"}
+            onClick={() => setFilter("all")}
+          >
+            Todos
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={filter === "covered" ? "primary" : "outline"}
+            onClick={() => setFilter("covered")}
+          >
+            Con forward
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={filter === "uncovered" ? "primary" : "outline"}
+            onClick={() => setFilter("uncovered")}
+          >
+            Sin forward
+          </Button>
+        </div>
+      </div>
+
+      {visibleContracts.length === 0 && (
+        <p className="text-sm text-neutral-400">No hay fijaciones que coincidan con el filtro.</p>
+      )}
+
+      {visibleContracts.map((contract) => (
         <Card key={contract.id}>
           <CardHeader>
             <CardTitle>
@@ -59,6 +116,7 @@ export function ForwardsManager({ contracts }: { contracts: ContractData[] }) {
               <thead className="text-left text-neutral-500">
                 <tr>
                   <th className="pb-2 font-medium">Lote</th>
+                  <th className="pb-2 font-medium">Nº ICO</th>
                   <th className="pb-2 font-medium">Fecha fijación</th>
                   <th className="pb-2 font-medium">Precio fijado</th>
                   <th className="pb-2 font-medium">USD estimado</th>
@@ -67,11 +125,15 @@ export function ForwardsManager({ contracts }: { contracts: ContractData[] }) {
               </thead>
               <tbody>
                 {contract.fixations.map((fixation) => {
+                  const applicable = isApplicable(fixation);
                   const current = currentForward(fixation.forwards);
                   return (
                     <tr key={fixation.id} className="border-t border-neutral-100 align-top">
                       <td className="py-2 text-neutral-900">
                         {fixation.lotNumber ? `#${fixation.lotNumber}` : "—"}
+                      </td>
+                      <td className="py-2 font-mono text-xs text-neutral-500">
+                        {applicable ? fixation.icoLotNumber || "—" : "No aplica"}
                       </td>
                       <td className="py-2 text-neutral-600">{fixation.fixedDate}</td>
                       <td className="py-2 text-neutral-600">
@@ -83,7 +145,9 @@ export function ForwardsManager({ contracts }: { contracts: ContractData[] }) {
                         })}
                       </td>
                       <td className="py-2">
-                        {current ? (
+                        {!applicable ? (
+                          <span className="text-xs text-neutral-400">No aplica</span>
+                        ) : current ? (
                           <ForwardLifecycleActions forward={current} />
                         ) : (
                           <ForwardRegistrationForm

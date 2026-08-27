@@ -27,6 +27,8 @@ export default async function TreasuryPage() {
           fixedPrice: fixation.fixedPrice,
           fixedDate: fixation.fixedDate.toISOString().slice(0, 10),
           lotNumber: fixation.lot?.lotNumber ?? null,
+          lotType: fixation.lot?.type ?? null,
+          icoLotNumber: fixation.lot?.icoLotNumber ?? null,
           suggestedUsd: estimateFixationUsdValue(fixation, contract),
           forwards: fixation.forwards.map((f) => ({
             id: f.id,
