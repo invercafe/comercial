@@ -314,6 +314,7 @@ function RolloverForm({ forward, onClose }: { forward: ForwardData; onClose: () 
 
 export function ForwardLifecycleActions({ forward }: { forward: ForwardData }) {
   const [action, setAction] = useState<"liquidar" | "anticipar" | "rollover" | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const summary = (
     <div className="flex flex-col gap-1 text-xs text-neutral-600">
@@ -354,16 +355,52 @@ export function ForwardLifecycleActions({ forward }: { forward: ForwardData }) {
     <div className="flex items-start gap-2">
       <Badge variant="blue">Activo</Badge>
       {summary}
-      <div className="flex flex-col gap-1">
-        <Button type="button" size="sm" variant="outline" onClick={() => setAction("liquidar")}>
-          Liquidar
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => setAction("anticipar")}>
-          Anticipar
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => setAction("rollover")}>
-          Rollover
-        </Button>
+      <div className="relative">
+        <button
+          type="button"
+          aria-label="Acciones del forward"
+          onClick={() => setMenuOpen((v) => !v)}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+        >
+          ⋮
+        </button>
+        {menuOpen && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+            <div className="absolute right-0 z-20 mt-1 flex w-32 flex-col overflow-hidden rounded-md border border-neutral-200 bg-white shadow-md">
+              <button
+                type="button"
+                className="px-3 py-1.5 text-left text-xs hover:bg-neutral-100"
+                onClick={() => {
+                  setAction("liquidar");
+                  setMenuOpen(false);
+                }}
+              >
+                Liquidar
+              </button>
+              <button
+                type="button"
+                className="px-3 py-1.5 text-left text-xs hover:bg-neutral-100"
+                onClick={() => {
+                  setAction("anticipar");
+                  setMenuOpen(false);
+                }}
+              >
+                Anticipar
+              </button>
+              <button
+                type="button"
+                className="px-3 py-1.5 text-left text-xs hover:bg-neutral-100"
+                onClick={() => {
+                  setAction("rollover");
+                  setMenuOpen(false);
+                }}
+              >
+                Rollover
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
