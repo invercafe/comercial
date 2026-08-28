@@ -29,10 +29,16 @@ export function EditableSelect({
     loadOptions();
   }, [category]);
 
+  // Si el valor actual todavía no está entre las opciones administradas (ej.
+  // se precargó desde afuera, como al revisar una venta interpretada de un
+  // chat), se agrega igual como opción visible — si no, el <select> se vería
+  // vacío aunque el valor siga guardado por dentro.
+  const displayOptions = value && !options.includes(value) ? [value, ...options] : options;
+
   return (
     <Select required={required} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{placeholder ?? "Seleccionar..."}</option>
-      {options.map((o) => (
+      {displayOptions.map((o) => (
         <option key={o} value={o}>
           {o}
         </option>

@@ -134,6 +134,9 @@ export default async function ContratosPage({
         <h1 className="text-xl font-semibold text-neutral-900">Contratos</h1>
         <div className="flex gap-2">
           <ExportCsvButton rows={csvRows} />
+          <Link href="/contratos/importar-chat">
+            <Button variant="outline">Importar de chat</Button>
+          </Link>
           <Link href="/contratos/nuevo">
             <Button variant="primary">Nuevo contrato</Button>
           </Link>

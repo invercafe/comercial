@@ -25,40 +25,46 @@ function todayIso() {
   return `${now.getFullYear()}-${mm}-${dd}`;
 }
 
-export function NewContractForm() {
+const BLANK_FORM = {
+  client: "",
+  contractDate: todayIso(),
+  buyerRef: "",
+  broker: "",
+  brokerRef: "",
+  quantity: "",
+  kgPerUnit: "",
+  packingType: "",
+  additionalPacking: "",
+  quality: "",
+  cert: "",
+  certGroup: "",
+  shippingMonth: "",
+  shippingHalf: "",
+  port: "",
+  priceType: "DIFERENCIAL",
+  price: "",
+  futurePosition: "",
+  additionalLotsFx: "0",
+  unidadesPorContenedor: "",
+  containerSize: "",
+  numeroLotesFisicos: "",
+  pssRequired: false,
+  pssGrams: "",
+  notes: "",
+};
+
+export function NewContractForm({
+  initialValues,
+}: {
+  initialValues?: Partial<typeof BLANK_FORM>;
+} = {}) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [touchedUnidadesPorContenedor, setTouchedUnidadesPorContenedor] = useState(false);
   const [touchedFuturePosition, setTouchedFuturePosition] = useState(false);
-  const [form, setForm] = useState({
-    client: "",
-    contractDate: todayIso(),
-    buyerRef: "",
-    broker: "",
-    brokerRef: "",
-    quantity: "",
-    kgPerUnit: "",
-    packingType: "",
-    additionalPacking: "",
-    quality: "",
-    cert: "",
-    certGroup: "",
-    shippingMonth: "",
-    shippingHalf: "",
-    port: "",
-    priceType: "DIFERENCIAL",
-    price: "",
-    futurePosition: "",
-    additionalLotsFx: "0",
-    unidadesPorContenedor: "",
-    containerSize: "",
-    numeroLotesFisicos: "",
-    pssRequired: false,
-    pssGrams: "",
-    notes: "",
-  });
+  const [form, setForm] = useState({ ...BLANK_FORM, ...initialValues });
 
   function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
