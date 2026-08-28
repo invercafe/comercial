@@ -85,7 +85,7 @@ export function ForwardRegistrationForm({
 
   if (!editing) {
     return (
-      <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+      <Button type="button" size="sm" variant="destructive" onClick={() => setEditing(true)}>
         Registrar forward
       </Button>
     );
