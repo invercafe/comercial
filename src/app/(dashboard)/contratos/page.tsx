@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   calculateContractTotals,
   calculateFixationKg,
+  currentForward,
   displayContractStatus,
   formatDiferencial,
   summarizePssStatus,
@@ -48,10 +49,10 @@ export default async function ContratosPage({
       },
     },
     include: {
-      fixations: { include: { lot: true, forwards: true } },
+      fixations: { include: { lot: true } },
       lots: {
         include: {
-          fixations: true,
+          fixations: { include: { forwards: true } },
           pssShipments: { orderBy: { createdAt: "asc" } },
         },
         orderBy: { lotNumber: "asc" },
@@ -69,15 +70,19 @@ export default async function ContratosPage({
       kgPerUnit: c.kgPerUnit,
       additionalLotsFx: c.additionalLotsFx,
     });
-    const lots = c.lots.map((lot) => ({
-      id: lot.id,
-      lotNumber: lot.lotNumber,
-      type: lot.type,
-      unidades: lot.unidades,
-      icoLotNumber: lot.icoLotNumber,
-      fixation: lot.fixations.find((f) => f.approvalStatus !== "RECHAZADO") ?? null,
-      pssStatus: summarizePssStatus(c.pssRequired, [lot]),
-    }));
+    const lots = c.lots.map((lot) => {
+      const fixation = lot.fixations.find((f) => f.approvalStatus !== "RECHAZADO") ?? null;
+      return {
+        id: lot.id,
+        lotNumber: lot.lotNumber,
+        type: lot.type,
+        unidades: lot.unidades,
+        icoLotNumber: lot.icoLotNumber,
+        fixation,
+        hasForward: fixation ? currentForward(fixation.forwards) !== null : false,
+        pssStatus: summarizePssStatus(c.pssRequired, [lot]),
+      };
+    });
     return {
       id: c.id,
       contractDate: c.contractDate.toISOString().slice(0, 10),
@@ -94,7 +99,6 @@ export default async function ContratosPage({
       futurePosition: c.futurePosition ?? "",
       fixedKg,
       pssStatus: summarizePssStatus(c.pssRequired, c.lots),
-      hasForward: c.fixations.some((f) => f.forwards.length > 0),
       status: c.status,
       approvalStatus: c.approvalStatus,
       lots,
@@ -116,7 +120,7 @@ export default async function ContratosPage({
         return matches ? [r] : [];
       });
 
-  const csvRows = filteredRows.map(({ lots, pssStatus, hasForward, ...r }) => ({
+  const csvRows = filteredRows.map(({ lots, pssStatus, ...r }) => ({
     ...r,
     price: r.priceType === "DIFERENCIAL" ? formatDiferencial(r.price) : r.price.toFixed(2),
     equiBags70kg: r.equiBags70kg.toFixed(1),
@@ -240,11 +244,7 @@ export default async function ContratosPage({
                   <td className="px-4 py-2">
                     <Badge variant={pssVariant[r.pssStatus.tone]}>{r.pssStatus.label}</Badge>
                   </td>
-                  <td className="px-4 py-2">
-                    <Badge variant={r.hasForward ? "green" : "red"}>
-                      {r.hasForward ? "FWD" : "Sin FWD"}
-                    </Badge>
-                  </td>
+                  <td className="px-4 py-2"></td>
                 </tr>
                 {r.lots.map((lot) => {
                   const isAdicional = lot.type === "ADICIONAL";
@@ -332,7 +332,15 @@ export default async function ContratosPage({
                           </Badge>
                         )}
                       </td>
-                      <td className="px-4 py-1.5"></td>
+                      <td className="px-4 py-1.5">
+                        {isAdicional ? (
+                          <span className="text-xs text-neutral-400">—</span>
+                        ) : (
+                          <Badge variant={lot.hasForward ? "green" : "red"} className="text-[10px]">
+                            {lot.hasForward ? "FWD" : "Sin FWD"}
+                          </Badge>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
