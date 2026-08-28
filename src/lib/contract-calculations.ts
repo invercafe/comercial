@@ -63,7 +63,7 @@ export function calculateFixationKg(
   return fixation.fixedQuantity * contract.kgPerUnit;
 }
 
-const LB_PER_KG = 2.2046226218;
+export const LB_PER_KG = 2.2046226218;
 
 /**
  * Suggested (editable) USD notional for hedging a fixation: the kg it covers,
@@ -82,14 +82,31 @@ export function estimateFixationUsdValue(
 }
 
 /**
- * The "vigente" forward among a fixation's forwards — the one nothing else
- * claims as its previousForwardId, i.e. the head of the rollover chain.
+ * Same idea as estimateFixationUsdValue, but for a lot that hasn't been
+ * fixed against NY yet — nyPrice is a manually entered market estimate
+ * instead of a real Fixation.fixedPrice.
  */
-export function currentForward<T extends { id: string; previousForwardId: string | null }>(
+export function estimateLotUsdValue(
+  lot: { unidades: number | null },
+  contract: { kgPerUnit: number; priceType: string; price: number },
+  nyPrice: number
+) {
+  const kg = (lot.unidades ?? 0) * contract.kgPerUnit;
+  const pricePerLb = contract.priceType === "DIFERENCIAL" ? nyPrice + contract.price : nyPrice;
+  return (kg * LB_PER_KG * pricePerLb) / 100;
+}
+
+/**
+ * All "vigente" forwards among a set — the ones nothing else claims as its
+ * previousForwardId, i.e. the heads of each rollover chain. A lot can have
+ * more than one independent active forward at once (e.g. an estimate-based
+ * one registered before fixing, plus another registered after the real fix),
+ * so this returns every head rather than assuming there's only one.
+ */
+export function activeForwards<T extends { id: string; previousForwardId: string | null }>(
   forwards: T[]
-): T | null {
-  if (forwards.length === 0) return null;
-  return forwards.find((f) => !forwards.some((other) => other.previousForwardId === f.id)) ?? null;
+): T[] {
+  return forwards.filter((f) => !forwards.some((other) => other.previousForwardId === f.id));
 }
 
 type PssLot = {

@@ -1,15 +1,18 @@
 import { prisma } from "@/lib/prisma";
-import { estimateFixationUsdValue } from "@/lib/contract-calculations";
+import { estimateLotUsdValue } from "@/lib/contract-calculations";
 import { ForwardsManager } from "@/components/forms/forwards-manager";
 
 export default async function TreasuryPage() {
   const contracts = await prisma.contract.findMany({
-    where: { fixations: { some: { approvalStatus: "APROBADO" } } },
+    where: { priceType: "DIFERENCIAL", lots: { some: { type: "FISICO" } } },
     include: {
-      fixations: {
-        where: { approvalStatus: "APROBADO" },
-        orderBy: { fixedDate: "asc" },
-        include: { lot: true, forwards: true },
+      lots: {
+        where: { type: "FISICO" },
+        orderBy: { lotNumber: "asc" },
+        include: {
+          fixations: { where: { approvalStatus: "APROBADO" } },
+          forwards: true,
+        },
       },
     },
     orderBy: { contractDate: "desc" },
@@ -21,32 +24,44 @@ export default async function TreasuryPage() {
         id: contract.id,
         contractNumber: contract.contractNumber,
         client: contract.client,
-        fixations: contract.fixations.map((fixation) => ({
-          id: fixation.id,
-          fixedQuantity: fixation.fixedQuantity,
-          fixedPrice: fixation.fixedPrice,
-          fixedDate: fixation.fixedDate.toISOString().slice(0, 10),
-          lotNumber: fixation.lot?.lotNumber ?? null,
-          lotType: fixation.lot?.type ?? null,
-          icoLotNumber: fixation.lot?.icoLotNumber ?? null,
-          suggestedUsd: estimateFixationUsdValue(fixation, contract),
-          forwards: fixation.forwards.map((f) => ({
-            id: f.id,
-            status: f.status,
-            bank: f.bank,
-            deliveryType: f.deliveryType,
-            referenceNumber: f.referenceNumber,
-            tradeDate: f.tradeDate.toISOString().slice(0, 10),
-            maturityDate: f.maturityDate.toISOString().slice(0, 10),
-            notionalUsd: f.notionalUsd,
-            spotRate: f.spotRate,
-            forwardPoints: f.forwardPoints,
-            allInRate: f.allInRate,
-            settlementDate: f.settlementDate ? f.settlementDate.toISOString().slice(0, 10) : null,
-            settlementRate: f.settlementRate,
-            previousForwardId: f.previousForwardId,
-          })),
-        })),
+        kgPerUnit: contract.kgPerUnit,
+        contractPrice: contract.price,
+        lots: contract.lots.map((lot) => {
+          const fixation = lot.fixations[0] ?? null;
+          return {
+            id: lot.id,
+            lotNumber: lot.lotNumber,
+            icoLotNumber: lot.icoLotNumber,
+            unidades: lot.unidades,
+            fixation: fixation
+              ? {
+                  id: fixation.id,
+                  fixedPrice: fixation.fixedPrice,
+                  fixedDate: fixation.fixedDate.toISOString().slice(0, 10),
+                }
+              : null,
+            suggestedUsd: fixation
+              ? estimateLotUsdValue(lot, contract, fixation.fixedPrice)
+              : null,
+            forwards: lot.forwards.map((f) => ({
+              id: f.id,
+              status: f.status,
+              bank: f.bank,
+              deliveryType: f.deliveryType,
+              referenceNumber: f.referenceNumber,
+              tradeDate: f.tradeDate.toISOString().slice(0, 10),
+              maturityDate: f.maturityDate.toISOString().slice(0, 10),
+              notionalUsd: f.notionalUsd,
+              spotRate: f.spotRate,
+              forwardPoints: f.forwardPoints,
+              allInRate: f.allInRate,
+              settlementDate: f.settlementDate ? f.settlementDate.toISOString().slice(0, 10) : null,
+              settlementRate: f.settlementRate,
+              estimatedNyPrice: f.estimatedNyPrice,
+              previousForwardId: f.previousForwardId,
+            })),
+          };
+        }),
       }))}
     />
   );

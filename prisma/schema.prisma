@@ -124,6 +124,7 @@ model ContractLot {
 
   fixations    Fixation[]
   pssShipments PssShipment[]
+  forwards     Forward[]
 
   @@unique([contractId, lotNumber])
   @@unique([icoCoffeeYear, icoLotNumber])
@@ -174,9 +175,19 @@ model Fixation {
 }
 
 model Forward {
-  id         String   @id @default(cuid())
-  fixationId String
-  fixation   Fixation @relation(fields: [fixationId], references: [id])
+  id         String    @id @default(cuid())
+  fixationId String?
+  fixation   Fixation? @relation(fields: [fixationId], references: [id])
+
+  // El lote que este forward cubre. Se guarda siempre que se conoce (tanto
+  // si viene de una fijación real como si es sin fijación), para poder
+  // consultar todos los forwards de un lote sin pasar por la fijación.
+  lotId String?
+  lot   ContractLot? @relation(fields: [lotId], references: [id])
+
+  // Precio NY estimado usado para calcular el monto USD cuando se registra
+  // el forward SIN que exista todavía una fijación real (fixationId null).
+  estimatedNyPrice Float?
 
   // Si este forward nace de un rollover, apunta al que reemplaza.
   previousForwardId String?  @unique

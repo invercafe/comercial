@@ -27,6 +27,7 @@ type ForwardData = {
   allInRate: number;
   settlementDate: string | null;
   settlementRate: number | null;
+  estimatedNyPrice?: number | null;
 };
 
 function LiquidarForm({
@@ -335,7 +336,12 @@ export function ForwardLifecycleActions({ forward }: { forward: ForwardData }) {
   if (forward.status !== "ACTIVO") {
     return (
       <div className="flex items-start gap-2">
-        <Badge variant="green">Liquidado</Badge>
+        <div className="flex flex-col gap-1">
+          <Badge variant="green">Liquidado</Badge>
+          {forward.estimatedNyPrice != null && (
+            <Badge variant="yellow">Estimado (sin fijación)</Badge>
+          )}
+        </div>
         {summary}
       </div>
     );
@@ -353,7 +359,12 @@ export function ForwardLifecycleActions({ forward }: { forward: ForwardData }) {
 
   return (
     <div className="flex items-start gap-2">
-      <Badge variant="blue">Activo</Badge>
+      <div className="flex flex-col gap-1">
+        <Badge variant="blue">Activo</Badge>
+        {forward.estimatedNyPrice != null && (
+          <Badge variant="yellow">Estimado (sin fijación)</Badge>
+        )}
+      </div>
       {summary}
       <div className="relative">
         <button

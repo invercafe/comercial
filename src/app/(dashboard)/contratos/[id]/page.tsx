@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import {
   calculateContractTotals,
-  currentForward,
+  activeForwards,
   displayContractStatus,
   formatDiferencial,
   summarizePssStatus,
@@ -69,7 +69,7 @@ export default async function ContratoDetailPage({
   const pssStatus = summarizePssStatus(contract.pssRequired, contract.lots);
 
   const approvedFixations = contract.fixations.filter((f) => f.approvalStatus === "APROBADO");
-  const coveredFixations = approvedFixations.filter((f) => currentForward(f.forwards) !== null);
+  const coveredFixations = approvedFixations.filter((f) => activeForwards(f.forwards).length > 0);
 
   return (
     <div className="flex flex-col gap-4">

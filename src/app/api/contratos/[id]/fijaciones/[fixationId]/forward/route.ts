@@ -51,6 +51,7 @@ export async function POST(
   await prisma.forward.create({
     data: {
       fixationId,
+      lotId: fixation.lotId,
       bank: data.bank,
       referenceNumber: data.referenceNumber,
       deliveryType: data.deliveryType,

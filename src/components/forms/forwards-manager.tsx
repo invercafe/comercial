@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { currentForward } from "@/lib/contract-calculations";
+import { activeForwards } from "@/lib/contract-calculations";
 import { ForwardRegistrationForm } from "@/components/forms/forward-registration-form";
+import { ForwardNoFixationForm } from "@/components/forms/forward-no-fixation-form";
 import { ForwardLifecycleActions } from "@/components/forms/forward-lifecycle-actions";
 
 type ForwardData = {
@@ -21,18 +22,17 @@ type ForwardData = {
   allInRate: number;
   settlementDate: string | null;
   settlementRate: number | null;
+  estimatedNyPrice: number | null;
   previousForwardId: string | null;
 };
 
-type FixationData = {
+type LotData = {
   id: string;
-  fixedQuantity: number;
-  fixedPrice: number;
-  fixedDate: string;
-  lotNumber: number | null;
-  lotType: string | null;
+  lotNumber: number;
   icoLotNumber: string | null;
-  suggestedUsd: number;
+  unidades: number | null;
+  fixation: { id: string; fixedPrice: number; fixedDate: string } | null;
+  suggestedUsd: number | null;
   forwards: ForwardData[];
 };
 
@@ -40,17 +40,12 @@ type ContractData = {
   id: string;
   contractNumber: string;
   client: string;
-  fixations: FixationData[];
+  kgPerUnit: number;
+  contractPrice: number;
+  lots: LotData[];
 };
 
 type Filter = "all" | "covered" | "uncovered";
-
-// Los lotes ADICIONAL son solo financieros (sin café físico) y no generan un
-// cobro en USD real, así que no aplica registrarles forward. Las fijaciones
-// a nivel de contrato (sin lote, lotType null) sí representan café físico.
-function isApplicable(fixation: FixationData) {
-  return fixation.lotType === null || fixation.lotType === "FISICO";
-}
 
 export function ForwardsManager({ contracts }: { contracts: ContractData[] }) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -58,15 +53,13 @@ export function ForwardsManager({ contracts }: { contracts: ContractData[] }) {
   const visibleContracts = contracts
     .map((contract) => ({
       ...contract,
-      fixations: contract.fixations.filter((fixation) => {
+      lots: contract.lots.filter((lot) => {
         if (filter === "all") return true;
-        const applicable = isApplicable(fixation);
-        if (!applicable) return false;
-        const covered = currentForward(fixation.forwards) !== null;
+        const covered = activeForwards(lot.forwards).length > 0;
         return filter === "covered" ? covered : !covered;
       }),
     }))
-    .filter((contract) => contract.fixations.length > 0);
+    .filter((contract) => contract.lots.length > 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,7 +94,7 @@ export function ForwardsManager({ contracts }: { contracts: ContractData[] }) {
       </div>
 
       {visibleContracts.length === 0 && (
-        <p className="text-sm text-neutral-400">No hay fijaciones que coincidan con el filtro.</p>
+        <p className="text-sm text-neutral-400">No hay lotes que coincidan con el filtro.</p>
       )}
 
       {visibleContracts.map((contract) => (
@@ -117,45 +110,53 @@ export function ForwardsManager({ contracts }: { contracts: ContractData[] }) {
                 <tr>
                   <th className="pb-2 font-medium">Lote</th>
                   <th className="pb-2 font-medium">Nº ICO</th>
-                  <th className="pb-2 font-medium">Fecha fijación</th>
-                  <th className="pb-2 font-medium">Precio fijado</th>
+                  <th className="pb-2 font-medium">Estado</th>
                   <th className="pb-2 font-medium">USD estimado</th>
                   <th className="pb-2 font-medium">Forward</th>
                 </tr>
               </thead>
               <tbody>
-                {contract.fixations.map((fixation) => {
-                  const applicable = isApplicable(fixation);
-                  const current = currentForward(fixation.forwards);
+                {contract.lots.map((lot) => {
+                  const active = activeForwards(lot.forwards);
                   return (
-                    <tr key={fixation.id} className="border-t border-neutral-100 align-top">
-                      <td className="py-2 text-neutral-900">
-                        {fixation.lotNumber ? `#${fixation.lotNumber}` : "—"}
-                      </td>
+                    <tr key={lot.id} className="border-t border-neutral-100 align-top">
+                      <td className="py-2 text-neutral-900">#{lot.lotNumber}</td>
                       <td className="py-2 font-mono text-xs text-neutral-500">
-                        {applicable ? fixation.icoLotNumber || "—" : "No aplica"}
-                      </td>
-                      <td className="py-2 text-neutral-600">{fixation.fixedDate}</td>
-                      <td className="py-2 text-neutral-600">
-                        {fixation.fixedPrice.toFixed(2)} usd cents/lb
+                        {lot.icoLotNumber || "—"}
                       </td>
                       <td className="py-2 text-neutral-600">
-                        {fixation.suggestedUsd.toLocaleString(undefined, {
-                          maximumFractionDigits: 0,
-                        })}
+                        {lot.fixation
+                          ? `Fijado @ ${lot.fixation.fixedPrice.toFixed(2)} (${lot.fixation.fixedDate})`
+                          : "Sin fijar"}
+                      </td>
+                      <td className="py-2 text-neutral-600">
+                        {lot.suggestedUsd !== null
+                          ? lot.suggestedUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })
+                          : "—"}
                       </td>
                       <td className="py-2">
-                        {!applicable ? (
-                          <span className="text-xs text-neutral-400">No aplica</span>
-                        ) : current ? (
-                          <ForwardLifecycleActions forward={current} />
-                        ) : (
-                          <ForwardRegistrationForm
-                            contractId={contract.id}
-                            fixationId={fixation.id}
-                            suggestedUsd={fixation.suggestedUsd}
-                          />
-                        )}
+                        <div className="flex flex-col gap-2">
+                          {active.map((f) => (
+                            <ForwardLifecycleActions key={f.id} forward={f} />
+                          ))}
+                          {lot.fixation && active.length === 0 && (
+                            <ForwardRegistrationForm
+                              contractId={contract.id}
+                              fixationId={lot.fixation.id}
+                              suggestedUsd={lot.suggestedUsd ?? 0}
+                            />
+                          )}
+                          {!lot.fixation && (
+                            <ForwardNoFixationForm
+                              contractId={contract.id}
+                              lotId={lot.id}
+                              lotNumber={lot.lotNumber}
+                              unidades={lot.unidades}
+                              kgPerUnit={contract.kgPerUnit}
+                              contractPrice={contract.contractPrice}
+                            />
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

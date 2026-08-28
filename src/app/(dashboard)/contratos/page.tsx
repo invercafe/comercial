@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   calculateContractTotals,
   calculateFixationKg,
-  currentForward,
+  activeForwards,
   displayContractStatus,
   formatDiferencial,
   summarizePssStatus,
@@ -79,7 +79,7 @@ export default async function ContratosPage({
         unidades: lot.unidades,
         icoLotNumber: lot.icoLotNumber,
         fixation,
-        hasForward: fixation ? currentForward(fixation.forwards) !== null : false,
+        hasForward: fixation ? activeForwards(fixation.forwards).length > 0 : false,
         pssStatus: summarizePssStatus(c.pssRequired, [lot]),
       };
     });

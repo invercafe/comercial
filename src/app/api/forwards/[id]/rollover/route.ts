@@ -37,7 +37,10 @@ export async function POST(
 
   const forward = await prisma.forward.findUnique({
     where: { id },
-    include: { fixation: { include: { contract: true } } },
+    include: {
+      fixation: { include: { contract: true } },
+      lot: { include: { contract: true } },
+    },
   });
   if (!forward) {
     return NextResponse.json({ error: "Forward no encontrado" }, { status: 404 });
@@ -47,6 +50,11 @@ export async function POST(
       { error: "Solo se puede hacer rollover de un forward activo" },
       { status: 400 }
     );
+  }
+
+  const contract = forward.fixation?.contract ?? forward.lot?.contract;
+  if (!contract) {
+    return NextResponse.json({ error: "No se pudo determinar el contrato" }, { status: 400 });
   }
 
   const data = parsed.data;
@@ -62,6 +70,7 @@ export async function POST(
     prisma.forward.create({
       data: {
         fixationId: forward.fixationId,
+        lotId: forward.lotId,
         previousForwardId: forward.id,
         bank: data.bank,
         referenceNumber: data.referenceNumber,
@@ -79,8 +88,8 @@ export async function POST(
   ]);
 
   await notifyInternalTeam(
-    `Rollover de forward: ${forward.fixation.contract.contractNumber}`,
-    `Se cerró el forward con ${forward.bank} a ${data.closingRate} y se abrió uno nuevo con ${data.bank} (USD ${data.notionalUsd.toLocaleString()} a ${data.allInRate}, vencimiento ${data.maturityDate}) sobre el contrato ${forward.fixation.contract.contractNumber}.`
+    `Rollover de forward: ${contract.contractNumber}`,
+    `Se cerró el forward con ${forward.bank} a ${data.closingRate} y se abrió uno nuevo con ${data.bank} (USD ${data.notionalUsd.toLocaleString()} a ${data.allInRate}, vencimiento ${data.maturityDate}) sobre el contrato ${contract.contractNumber}.`
   );
 
   return NextResponse.json({ ok: true }, { status: 201 });

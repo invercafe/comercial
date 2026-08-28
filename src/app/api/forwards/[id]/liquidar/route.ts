@@ -31,7 +31,10 @@ export async function PATCH(
 
   const forward = await prisma.forward.findUnique({
     where: { id },
-    include: { fixation: { include: { contract: true } } },
+    include: {
+      fixation: { include: { contract: true } },
+      lot: { include: { contract: true } },
+    },
   });
   if (!forward) {
     return NextResponse.json({ error: "Forward no encontrado" }, { status: 404 });
@@ -41,6 +44,11 @@ export async function PATCH(
       { error: "Solo se puede liquidar un forward activo" },
       { status: 400 }
     );
+  }
+
+  const contract = forward.fixation?.contract ?? forward.lot?.contract;
+  if (!contract) {
+    return NextResponse.json({ error: "No se pudo determinar el contrato" }, { status: 400 });
   }
 
   const data = parsed.data;
@@ -56,8 +64,8 @@ export async function PATCH(
 
   const anticipado = new Date(data.settlementDate) < forward.maturityDate;
   await notifyInternalTeam(
-    `Forward liquidado${anticipado ? " (anticipado)" : ""}: ${forward.fixation.contract.contractNumber}`,
-    `Se liquidó el forward con ${forward.bank} (USD ${forward.notionalUsd.toLocaleString()}) sobre el contrato ${forward.fixation.contract.contractNumber}${anticipado ? ", antes de su vencimiento" : ""}.`
+    `Forward liquidado${anticipado ? " (anticipado)" : ""}: ${contract.contractNumber}`,
+    `Se liquidó el forward con ${forward.bank} (USD ${forward.notionalUsd.toLocaleString()}) sobre el contrato ${contract.contractNumber}${anticipado ? ", antes de su vencimiento" : ""}.`
   );
 
   return NextResponse.json({ ok: true });
