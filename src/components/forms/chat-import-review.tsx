@@ -279,6 +279,7 @@ export function ChatImportReview() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [items, setItems] = useState<Item[] | null>(null);
+  const [demo, setDemo] = useState(false);
 
   async function handleInterpret() {
     setLoading(true);
@@ -296,6 +297,7 @@ export function ChatImportReview() {
       return;
     }
     const data = await res.json();
+    setDemo(!!data.demo);
     setItems(data.items ?? []);
   }
 
@@ -319,6 +321,14 @@ export function ChatImportReview() {
 
       {items && (
         <div className="flex flex-col gap-3">
+          {demo && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+              Modo de ejemplo: todavía no hay <code>ANTHROPIC_API_KEY</code> configurada, así que
+              esto no es la interpretación de tu texto — son eventos de muestra fijos, para poder
+              probar el resto de la pantalla mientras se configura la key. Los contratos/lotes que
+              se sugieren abajo sí son reales.
+            </div>
+          )}
           <p className="text-sm text-neutral-500">{items.length} evento(s) identificado(s).</p>
           {items.map((item, i) =>
             item.type === "NUEVA_VENTA" ? (

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { parseChatMessages, type ParsedItem } from "@/lib/anthropic";
+import { DEMO_ITEMS } from "@/lib/chat-import-demo";
 import { LIST_CATEGORIES } from "@/lib/list-categories";
 import { getShippingMonths } from "@/lib/shipping-months";
 import { getFuturePositions } from "@/lib/futures";
@@ -79,19 +80,28 @@ export async function POST(req: Request) {
   }
 
   const today = new Date();
+  // Sin ANTHROPIC_API_KEY todavía no se puede llamar a la IA de verdad — se
+  // usa un set fijo de ejemplos (mismo formato de respuesta) para poder
+  // demostrar y probar el resto del flujo mientras se configura la key. La
+  // resolución de candidatos de abajo corre igual contra la base real.
+  const demo = !process.env.ANTHROPIC_API_KEY;
   let items: ParsedItem[];
-  try {
-    items = await parseChatMessages(parsed.data.text, {
-      today: today.toISOString().slice(0, 10),
-      openPositions,
-      recentContracts: Array.from(recentByClient.values()),
-      listOptions,
-      shippingMonths: getShippingMonths(today).map((m) => m.value),
-      futurePositions: getFuturePositions(today).map((p) => p.value),
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "No se pudo interpretar el chat";
-    return NextResponse.json({ error: message }, { status: 400 });
+  if (demo) {
+    items = DEMO_ITEMS;
+  } else {
+    try {
+      items = await parseChatMessages(parsed.data.text, {
+        today: today.toISOString().slice(0, 10),
+        openPositions,
+        recentContracts: Array.from(recentByClient.values()),
+        listOptions,
+        shippingMonths: getShippingMonths(today).map((m) => m.value),
+        futurePositions: getFuturePositions(today).map((p) => p.value),
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo interpretar el chat";
+      return NextResponse.json({ error: message }, { status: 400 });
+    }
   }
 
   // Resuelve del lado del servidor los candidatos reales de contrato/lote
@@ -127,5 +137,5 @@ export async function POST(req: Request) {
     return { ...item, fijacion: { ...item.fijacion, candidates } };
   });
 
-  return NextResponse.json({ items: resolvedItems });
+  return NextResponse.json({ items: resolvedItems, demo });
 }
