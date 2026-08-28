@@ -29,16 +29,38 @@ type ForwardData = {
   settlementRate: number | null;
 };
 
-function LiquidarForm({ forward, onClose }: { forward: ForwardData; onClose: () => void }) {
+function LiquidarForm({
+  forward,
+  mode,
+  onClose,
+}: {
+  forward: ForwardData;
+  mode: "liquidar" | "anticipar";
+  onClose: () => void;
+}) {
   const router = useRouter();
-  const [settlementDate, setSettlementDate] = useState(forward.maturityDate);
+  const [settlementDate, setSettlementDate] = useState(
+    mode === "anticipar" ? todayIso() : forward.maturityDate
+  );
   const [settlementRate, setSettlementRate] = useState("");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const anticipado = settlementDate < forward.maturityDate;
+  const dateMismatch =
+    mode === "anticipar" ? !anticipado : anticipado;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (dateMismatch) {
+      setError(
+        mode === "anticipar"
+          ? "Para anticipar, la fecha debe ser anterior al vencimiento. Usa Liquidar si no es así."
+          : "Esta fecha es anterior al vencimiento. Usa Anticipar en su lugar."
+      );
+      return;
+    }
     setLoading(true);
     setError("");
     const res = await fetch(`/api/forwards/${forward.id}/liquidar`, {
@@ -49,13 +71,17 @@ function LiquidarForm({ forward, onClose }: { forward: ForwardData; onClose: () 
     setLoading(false);
     if (!res.ok) {
       const data = await res.json().catch(() => null);
-      setError(typeof data?.error === "string" ? data.error : "No se pudo liquidar");
+      setError(
+        typeof data?.error === "string"
+          ? data.error
+          : mode === "anticipar"
+            ? "No se pudo anticipar"
+            : "No se pudo liquidar"
+      );
       return;
     }
     router.refresh();
   }
-
-  const anticipado = settlementDate < forward.maturityDate;
 
   return (
     <form
@@ -88,7 +114,7 @@ function LiquidarForm({ forward, onClose }: { forward: ForwardData; onClose: () 
       {error && <p className="text-xs text-red-600">{error}</p>}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={loading}>
-          {loading ? "Guardando..." : "Liquidar"}
+          {loading ? "Guardando..." : mode === "anticipar" ? "Anticipar" : "Liquidar"}
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={onClose}>
           Cancelar
@@ -287,7 +313,7 @@ function RolloverForm({ forward, onClose }: { forward: ForwardData; onClose: () 
 }
 
 export function ForwardLifecycleActions({ forward }: { forward: ForwardData }) {
-  const [action, setAction] = useState<"liquidar" | "rollover" | null>(null);
+  const [action, setAction] = useState<"liquidar" | "anticipar" | "rollover" | null>(null);
 
   const summary = (
     <div className="flex flex-col gap-1 text-xs text-neutral-600">
@@ -315,7 +341,10 @@ export function ForwardLifecycleActions({ forward }: { forward: ForwardData }) {
   }
 
   if (action === "liquidar") {
-    return <LiquidarForm forward={forward} onClose={() => setAction(null)} />;
+    return <LiquidarForm forward={forward} mode="liquidar" onClose={() => setAction(null)} />;
+  }
+  if (action === "anticipar") {
+    return <LiquidarForm forward={forward} mode="anticipar" onClose={() => setAction(null)} />;
   }
   if (action === "rollover") {
     return <RolloverForm forward={forward} onClose={() => setAction(null)} />;
@@ -328,6 +357,9 @@ export function ForwardLifecycleActions({ forward }: { forward: ForwardData }) {
       <div className="flex flex-col gap-1">
         <Button type="button" size="sm" variant="outline" onClick={() => setAction("liquidar")}>
           Liquidar
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => setAction("anticipar")}>
+          Anticipar
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => setAction("rollover")}>
           Rollover
