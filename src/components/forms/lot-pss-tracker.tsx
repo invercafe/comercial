@@ -12,7 +12,14 @@ type Shipment = {
   dhlTracking: string | null;
   approvalStatus: string | null;
   approvalDate: string | null;
+  active: boolean;
 };
+
+function shipmentStatusLabel(s: Shipment) {
+  if (s.approvalStatus === "APROBADO") return `Aprobado ${s.approvalDate ?? ""}`.trim();
+  if (s.approvalStatus === "RECHAZADO") return `Rechazado ${s.approvalDate ?? ""}`.trim();
+  return "Sin decidir";
+}
 
 export function LotPssTracker({
   contractId,
@@ -25,7 +32,7 @@ export function LotPssTracker({
   lotId: string;
   pssRequired: boolean;
   pssGrams: number | null;
-  /** Oldest first — the last entry is the current/latest attempt. */
+  /** Oldest first — the last active entry is the current gestión's latest attempt. */
   shipments: Shipment[];
 }) {
   const router = useRouter();
@@ -43,8 +50,11 @@ export function LotPssTracker({
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const latest = shipments.length > 0 ? shipments[shipments.length - 1] : null;
-  const history = shipments.slice(0, -1);
+  const activeShipments = shipments.filter((s) => s.active);
+  const latest = activeShipments.length > 0 ? activeShipments[activeShipments.length - 1] : null;
+  // Todo lo que no es el intento vigente: intentos rechazados de la gestión
+  // actual, más cualquier gestión anterior anulada (archivada).
+  const history = shipments.filter((s) => s.id !== latest?.id);
   const today = new Date().toISOString().slice(0, 10);
 
   function handleDecisionClick(status: "APROBADO" | "RECHAZADO") {
@@ -360,7 +370,8 @@ export function LotPssTracker({
             <ul className="flex flex-col gap-0.5 text-[11px] text-neutral-400">
               {history.map((s) => (
                 <li key={s.id}>
-                  Enviado {s.sentDate} — Rechazado {s.approvalDate ?? "—"}
+                  {!s.active ? "[gestión anulada] " : ""}
+                  Enviado {s.sentDate} — {shipmentStatusLabel(s)}
                   {s.dhlTracking ? ` (# ${s.dhlTracking})` : ""}
                 </li>
               ))}
@@ -369,7 +380,7 @@ export function LotPssTracker({
           {latest &&
             (confirmingVoid ? (
               <div className="flex items-center gap-2 text-xs">
-                <span className="text-neutral-500">¿Anular y borrar historial?</span>
+                <span className="text-neutral-500">¿Anular esta gestión? Queda archivada en el historial.</span>
                 <button
                   type="button"
                   disabled={loading !== null}

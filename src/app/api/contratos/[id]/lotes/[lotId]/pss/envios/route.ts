@@ -43,7 +43,8 @@ export async function POST(
     return NextResponse.json({ error: "Este contrato no requiere PSS" }, { status: 400 });
   }
 
-  const latest = lot.pssShipments[lot.pssShipments.length - 1];
+  const activeShipments = lot.pssShipments.filter((s) => s.active);
+  const latest = activeShipments[activeShipments.length - 1];
   if (latest && latest.approvalStatus !== "RECHAZADO") {
     return NextResponse.json(
       { error: "Ya hay un envío vigente para este lote" },
@@ -61,7 +62,11 @@ export async function POST(
   return NextResponse.json(shipment, { status: 201 });
 }
 
-/** Anula toda la gestión de PSS del lote (borra su historial de envíos) para volver a "Por enviar". */
+/**
+ * Anula la gestión de PSS vigente del lote para volver a "Por enviar". No
+ * borra nada: archiva (active: false) los envíos vigentes, que quedan
+ * disponibles en el historial — la próxima gestión empieza desde cero.
+ */
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string; lotId: string }> }
@@ -77,7 +82,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
   }
 
-  await prisma.pssShipment.deleteMany({ where: { lotId } });
+  await prisma.pssShipment.updateMany({
+    where: { lotId, active: true },
+    data: { active: false },
+  });
 
   return NextResponse.json({ ok: true });
 }

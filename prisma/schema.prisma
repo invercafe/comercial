@@ -139,6 +139,11 @@ model PssShipment {
   approvalStatus String?
   approvalDate   DateTime?
   createdAt      DateTime     @default(now())
+
+  // Al "anular" una gestión de PSS ya no se borra: se archiva (active =
+  // false) y una gestión nueva empieza desde cero. El rastro completo,
+  // incluidas las gestiones archivadas, queda disponible como historial.
+  active Boolean @default(true)
 }
 
 model ListOption {

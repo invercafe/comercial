@@ -32,6 +32,12 @@ export async function PATCH(
   if (!shipment || shipment.lotId !== lotId || shipment.lot.contractId !== id) {
     return NextResponse.json({ error: "Envío no encontrado" }, { status: 404 });
   }
+  if (!shipment.active) {
+    return NextResponse.json(
+      { error: "Esta gestión fue anulada; queda en el historial, no se puede editar" },
+      { status: 400 }
+    );
+  }
 
   // Un envío rechazado queda cerrado: no se puede reversar ni volver a
   // decidir sobre la misma muestra física. Para intentar de nuevo hay que

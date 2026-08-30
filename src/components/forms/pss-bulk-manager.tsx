@@ -19,8 +19,14 @@ type PssLot = {
     dhlTracking: string | null;
     approvalStatus: string | null;
     approvalDate: string | null;
+    active: boolean;
   }[];
 };
+
+function latestActiveShipment(lot: PssLot | undefined) {
+  const active = lot?.pssShipments.filter((s) => s.active) ?? [];
+  return active.length > 0 ? active[active.length - 1] : null;
+}
 
 type PssContract = {
   id: string;
@@ -54,11 +60,7 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
   // decidir antes de tener la guía.
   const allSelectedHaveDhl =
     selected.size > 0 &&
-    Array.from(selected).every((id) => {
-      const lot = lotsById.get(id);
-      const latest = lot?.pssShipments[lot.pssShipments.length - 1];
-      return !!latest?.dhlTracking;
-    });
+    Array.from(selected).every((id) => !!latestActiveShipment(lotsById.get(id))?.dhlTracking);
   const decisionEnabled = dhlTracking.trim() !== "" || allSelectedHaveDhl;
 
   function toggle(lotId: string) {
@@ -118,11 +120,9 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
   function applyDecision() {
     // Si el envío de alguno de los lotes seleccionados es de hoy mismo,
     // es sospechoso decidir el mismo día — se avisa antes de aplicar.
-    const anySameDate = Array.from(selected).some((lotId) => {
-      const lot = lotsById.get(lotId);
-      const latest = lot?.pssShipments[lot.pssShipments.length - 1];
-      return latest?.sentDate === todayIso();
-    });
+    const anySameDate = Array.from(selected).some(
+      (lotId) => latestActiveShipment(lotsById.get(lotId))?.sentDate === todayIso()
+    );
     if (anySameDate && !confirmingSameDateDecision) {
       setConfirmingSameDateDecision(true);
       return;

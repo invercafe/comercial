@@ -111,12 +111,17 @@ export function activeForwards<T extends { id: string; previousForwardId: string
 
 type PssLot = {
   type: string;
-  pssShipments: { approvalStatus: string | null }[];
+  pssShipments: { approvalStatus: string | null; active: boolean }[];
 };
 
-/** Most recent shipment attempt for a lot; each rejected attempt allows a new one. */
+/**
+ * Most recent shipment attempt for a lot's current PSS management — ignores
+ * archived (active: false) shipments from a gestión that was anulada, since
+ * those belong to history, not the lot's current status.
+ */
 function latestPssShipment(lot: PssLot) {
-  return lot.pssShipments.length > 0 ? lot.pssShipments[lot.pssShipments.length - 1] : null;
+  const active = lot.pssShipments.filter((s) => s.active);
+  return active.length > 0 ? active[active.length - 1] : null;
 }
 
 /**

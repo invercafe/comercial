@@ -45,7 +45,8 @@ export async function POST(req: Request) {
       continue;
     }
 
-    const latest = lot.pssShipments[lot.pssShipments.length - 1];
+    const activeShipments = lot.pssShipments.filter((s) => s.active);
+    const latest = activeShipments[activeShipments.length - 1];
 
     if (approvalStatus) {
       // Paso "decisión": solo actúa sobre un envío ya registrado y con guía

@@ -33,6 +33,7 @@ export default async function PssPage() {
             dhlTracking: s.dhlTracking,
             approvalStatus: s.approvalStatus,
             approvalDate: s.approvalDate ? s.approvalDate.toISOString().slice(0, 10) : null,
+            active: s.active,
           })),
         })),
       }))}
