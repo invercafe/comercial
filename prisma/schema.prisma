@@ -55,6 +55,7 @@ model User {
   fixationsCreated  Fixation[] @relation("FixationCreatedBy")
   fixationsApproved Fixation[] @relation("FixationApprovedBy")
   forwardsCreated   Forward[]  @relation("ForwardCreatedBy")
+  buyerRefChanges   BuyerRefHistory[] @relation("BuyerRefChangedBy")
 }
 
 model Contract {
@@ -106,8 +107,27 @@ model Contract {
   approvedAt      DateTime?
   approvalComment String?
 
-  fixations Fixation[]
-  lots      ContractLot[]
+  fixations       Fixation[]
+  lots            ContractLot[]
+  buyerRefHistory BuyerRefHistory[]
+}
+
+/**
+ * Versiona buyerRef (referencia_cliente): puede cambiar en el tiempo, pero
+ * cada cambio debe quedar en histórico con quién y cuándo lo hizo. La fila
+ * "vigente" de un contrato es la que tiene validTo null; Contract.buyerRef
+ * sigue reflejando ese valor actual para no tener que cambiar todo lo que
+ * ya lo lee, pero esta tabla es la fuente de verdad del historial completo.
+ */
+model BuyerRefHistory {
+  id          String    @id @default(cuid())
+  contractId  String
+  contract    Contract  @relation(fields: [contractId], references: [id])
+  reference   String
+  validFrom   DateTime  @default(now())
+  validTo     DateTime?
+  changedById String
+  changedBy   User      @relation("BuyerRefChangedBy", fields: [changedById], references: [id])
 }
 
 model ContractLot {

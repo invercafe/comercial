@@ -142,6 +142,12 @@ export async function POST(req: Request) {
     },
   });
 
+  if (data.buyerRef) {
+    await prisma.buyerRefHistory.create({
+      data: { contractId: contract.id, reference: data.buyerRef, changedById: session.user.id },
+    });
+  }
+
   if (data.numeroLotesFisicos) {
     const lots = [];
     const perLot = data.quantity / data.numeroLotesFisicos;

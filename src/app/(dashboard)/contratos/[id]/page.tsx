@@ -39,6 +39,7 @@ export default async function ContratoDetailPage({
         },
         orderBy: { lotNumber: "asc" },
       },
+      buyerRefHistory: { orderBy: { validFrom: "desc" }, include: { changedBy: true } },
     },
   });
 
@@ -192,6 +193,34 @@ export default async function ContratoDetailPage({
             {contract.broker || "—"}
           </CardContent>
         </Card>
+        {(contract.buyerRef || contract.buyerRefHistory.length > 0) && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Buyer ref</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-neutral-900">
+              <div className="flex flex-col gap-1">
+                <span>{contract.buyerRef || "—"}</span>
+                {contract.buyerRefHistory.length > 1 && (
+                  <details className="text-xs text-neutral-500">
+                    <summary className="cursor-pointer hover:underline">
+                      ver historial ({contract.buyerRefHistory.length})
+                    </summary>
+                    <ul className="mt-1 flex flex-col gap-0.5">
+                      {contract.buyerRefHistory.map((h) => (
+                        <li key={h.id}>
+                          {h.reference} — {h.changedBy.name},{" "}
+                          {h.validFrom.toISOString().slice(0, 10)}
+                          {h.validTo ? ` a ${h.validTo.toISOString().slice(0, 10)}` : " (vigente)"}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardHeader>
             <CardTitle>PSS</CardTitle>

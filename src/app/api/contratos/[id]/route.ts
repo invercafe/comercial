@@ -159,6 +159,22 @@ export async function PATCH(
     },
   });
 
+  // referencia_cliente (buyerRef) queda versionada: si cambió, se cierra la
+  // versión vigente y se abre una nueva con quién y cuándo la cambió — el
+  // valor histórico nunca se sobrescribe en silencio.
+  const newBuyerRef = data.buyerRef ?? "";
+  if (newBuyerRef !== (existing.buyerRef ?? "")) {
+    await prisma.buyerRefHistory.updateMany({
+      where: { contractId: id, validTo: null },
+      data: { validTo: new Date() },
+    });
+    if (newBuyerRef) {
+      await prisma.buyerRefHistory.create({
+        data: { contractId: id, reference: newBuyerRef, changedById: session.user.id },
+      });
+    }
+  }
+
   if (!hasLots && data.numeroLotesFisicos) {
     const lots = [];
     const perLot = data.quantity / data.numeroLotesFisicos;
