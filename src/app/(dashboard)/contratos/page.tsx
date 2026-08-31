@@ -88,6 +88,7 @@ export default async function ContratosPage({
       contractDate: c.contractDate.toISOString().slice(0, 10),
       contractNumber: c.contractNumber,
       client: c.client,
+      clientFinal: c.clientFinal ?? "",
       quality: c.quality ?? "",
       quantity: c.quantity,
       kgPerUnit: c.kgPerUnit,
@@ -223,7 +224,14 @@ export default async function ContratosPage({
                       {r.contractNumber}
                     </Link>
                   </td>
-                  <td className="px-4 py-2 text-neutral-900">{r.client}</td>
+                  <td className="px-4 py-2 text-neutral-900">
+                    {r.client}
+                    {r.clientFinal && (
+                      <span className="block text-xs font-normal text-neutral-400">
+                        cliente final: {r.clientFinal}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2">
                     <Badge variant={displayContractStatus(r.status).variant}>
                       {displayContractStatus(r.status).label}

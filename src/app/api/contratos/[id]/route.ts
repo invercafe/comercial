@@ -33,6 +33,7 @@ export async function GET(
 const updateContractSchema = z
   .object({
     client: z.string().min(1),
+    clientFinal: z.string().optional(),
     contractDate: z.string().min(1),
     buyerRef: z.string().optional(),
     broker: z.string().optional(),
@@ -130,6 +131,7 @@ export async function PATCH(
     where: { id },
     data: {
       client: data.client,
+      clientFinal: data.clientFinal,
       contractDate: new Date(data.contractDate),
       buyerRef: data.buyerRef,
       broker: data.broker,

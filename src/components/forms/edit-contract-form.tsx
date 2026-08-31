@@ -22,6 +22,7 @@ type ContractForEdit = {
   id: string;
   contractNumber: string;
   client: string;
+  clientFinal: string;
   contractDate: string;
   buyerRef: string;
   broker: string;
@@ -66,6 +67,7 @@ export function EditContractForm({
   const [form, setForm] = useState({
     contractNumber: contract.contractNumber,
     client: contract.client,
+    clientFinal: contract.clientFinal,
     contractDate: contract.contractDate,
     buyerRef: contract.buyerRef,
     broker: contract.broker,
@@ -237,6 +239,16 @@ export function EditContractForm({
                 value={form.client}
                 onChange={(v) => update("client", v)}
                 required
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Cliente final (opcional)</Label>
+              <EditableSelect
+                category="CLIENTE_FINAL"
+                value={form.clientFinal}
+                onChange={(v) => update("clientFinal", v)}
+                placeholder="Sin cliente final"
               />
             </div>
 

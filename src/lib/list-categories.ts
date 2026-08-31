@@ -1,5 +1,6 @@
 export const LIST_CATEGORIES: { category: string; label: string }[] = [
   { category: "CLIENTE", label: "Cliente" },
+  { category: "CLIENTE_FINAL", label: "Cliente final" },
   { category: "BROKER", label: "Broker" },
   { category: "KG_PER_UNIT", label: "Kg por unidad" },
   { category: "PACKING_TYPE", label: "Tipo de empaque" },

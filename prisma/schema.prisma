@@ -61,6 +61,9 @@ model Contract {
   id             String   @id @default(cuid())
   contractNumber String   @unique
   client         String
+  // Contraparte comercial/trader. Opcional: el tostador/marca real cuando
+  // difiere del cliente (ej. cliente Volcafe, cliente final Starbucks).
+  clientFinal    String?
   contractDate   DateTime
 
   buyerRef  String?

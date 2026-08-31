@@ -78,7 +78,12 @@ export default async function ContratoDetailPage({
           <h1 className="text-xl font-semibold text-neutral-900">
             {contract.contractNumber}
           </h1>
-          <p className="text-sm text-neutral-500">{contract.client}</p>
+          <p className="text-sm text-neutral-500">
+            {contract.client}
+            {contract.clientFinal && (
+              <span className="text-neutral-400"> · cliente final: {contract.clientFinal}</span>
+            )}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={displayContractStatus(contract.status).variant}>

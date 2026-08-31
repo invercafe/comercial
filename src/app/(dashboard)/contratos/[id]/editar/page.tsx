@@ -23,6 +23,7 @@ export default async function EditarContratoPage({
           id: contract.id,
           contractNumber: contract.contractNumber,
           client: contract.client,
+          clientFinal: contract.clientFinal ?? "",
           contractDate: contract.contractDate.toISOString().slice(0, 10),
           buyerRef: contract.buyerRef ?? "",
           broker: contract.broker ?? "",

@@ -27,6 +27,7 @@ function todayIso() {
 
 const BLANK_FORM = {
   client: "",
+  clientFinal: "",
   contractDate: todayIso(),
   buyerRef: "",
   broker: "",
@@ -195,6 +196,16 @@ export function NewContractForm({
                 value={form.client}
                 onChange={(v) => update("client", v)}
                 required
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Cliente final (opcional)</Label>
+              <EditableSelect
+                category="CLIENTE_FINAL"
+                value={form.clientFinal}
+                onChange={(v) => update("clientFinal", v)}
+                placeholder="Sin cliente final"
               />
             </div>
 
