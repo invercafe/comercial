@@ -4,15 +4,18 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { shortCoffeeYear } from "@/lib/coffee-year";
 
 export function IcoLotNumberAssigner({
   contractId,
   lotId,
   icoLotNumber,
+  icoCoffeeYear,
 }: {
   contractId: string;
   lotId: string;
   icoLotNumber: string | null;
+  icoCoffeeYear?: string | null;
 }) {
   const router = useRouter();
   const [available, setAvailable] = useState<string[]>([]);
@@ -60,7 +63,16 @@ export function IcoLotNumberAssigner({
   if (icoLotNumber && !editing) {
     return (
       <div className="flex items-center gap-2">
-        <span className="font-mono text-xs text-neutral-700">ICO {icoLotNumber}</span>
+        <span
+          className="font-mono text-xs text-neutral-700"
+          title={
+            shortCoffeeYear(icoCoffeeYear)
+              ? `Año cafetero ${shortCoffeeYear(icoCoffeeYear)}`
+              : undefined
+          }
+        >
+          ICO {icoLotNumber}
+        </span>
         <button
           type="button"
           className="text-xs text-neutral-400 hover:text-red-600"

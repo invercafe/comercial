@@ -5,6 +5,7 @@ import {
   calculateContractTotals,
   activeForwards,
   displayContractStatus,
+  displaySignatureStatus,
   formatDiferencial,
   summarizePssStatus,
 } from "@/lib/contract-calculations";
@@ -13,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NewFixationForm } from "@/components/forms/new-fixation-form";
 import { EditFixationForm } from "@/components/forms/edit-fixation-form";
 import { LotsTable } from "@/components/forms/lots-table";
+import { VoidContractButton } from "@/components/forms/void-contract-button";
 
 const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
   neutral: "gray",
@@ -20,6 +22,15 @@ const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
   green: "green",
   red: "red",
 };
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="text-xs font-medium text-neutral-500">{label}</div>
+      <div className="text-sm text-neutral-900">{children}</div>
+    </div>
+  );
+}
 
 export default async function ContratoDetailPage({
   params,
@@ -36,6 +47,7 @@ export default async function ContratoDetailPage({
         include: {
           fixations: true,
           pssShipments: { orderBy: { createdAt: "asc" } },
+          forwards: true,
         },
         orderBy: { lotNumber: "asc" },
       },
@@ -72,6 +84,18 @@ export default async function ContratoDetailPage({
   const approvedFixations = contract.fixations.filter((f) => f.approvalStatus === "APROBADO");
   const coveredFixations = approvedFixations.filter((f) => activeForwards(f.forwards).length > 0);
 
+  const hasForwards = contract.lots.some((l) => l.forwards.length > 0);
+  const hasFixations = contract.fixations.length > 0;
+  const isVoided = contract.status === "CANCELADO";
+  const canVoid = !isVoided && !hasFixations && !hasForwards;
+  const voidBlockedReason = isVoided
+    ? "Este contrato ya está anulado"
+    : hasFixations
+      ? "Ya tiene fijaciones registradas"
+      : hasForwards
+        ? "Ya tiene forwards registrados"
+        : undefined;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
@@ -90,90 +114,55 @@ export default async function ContratoDetailPage({
           <Badge variant={displayContractStatus(contract.status).variant}>
             {displayContractStatus(contract.status).label}
           </Badge>
-          <Link
-            href={`/contratos/${contract.id}/editar`}
-            className="text-sm text-blue-600 hover:underline"
-          >
-            Editar
-          </Link>
+          {!isVoided && (
+            <Link
+              href={`/contratos/${contract.id}/editar`}
+              className="text-sm text-blue-600 hover:underline"
+            >
+              Editar
+            </Link>
+          )}
+          <VoidContractButton
+            contractId={contract.id}
+            canVoid={canVoid}
+            blockedReason={voidBlockedReason}
+          />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Calidad</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
-            {contract.quality || "—"}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Cantidad</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
-            {contract.quantity} unidades × {contract.kgPerUnit} kg = {totals.totalKg.toLocaleString()} kg
-            <br />
-            <span className="text-neutral-500">
-              ({totals.equiBags70kg.toFixed(1)} sacos de 70kg)
-            </span>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Precio</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
+      <Card>
+        <CardContent className="grid grid-cols-2 gap-x-6 gap-y-4 p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          <Field label="Calidad">{contract.quality || "—"}</Field>
+          <Field label="Cantidad">
+            {contract.quantity} × {contract.kgPerUnit} kg = {totals.totalKg.toLocaleString()} kg
+            <div className="text-xs text-neutral-500">
+              {totals.equiBags70kg.toFixed(1)} sacos de 70kg
+            </div>
+          </Field>
+          <Field label="Precio">
             {contract.priceType === "FIJO"
               ? `Fijo: ${contract.price.toFixed(2)} usd cents/lb`
-              : `Diferencial: ${formatDiferencial(contract.price)} usd cents/lb`}
+              : `Dif: ${formatDiferencial(contract.price)} usd cents/lb`}
             {isDiferencial && contract.futurePosition && (
-              <>
-                <br />
-                <span className="text-neutral-500">vs. NY {contract.futurePosition}</span>
-              </>
+              <div className="text-xs text-neutral-500">vs. NY {contract.futurePosition}</div>
             )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {isDiferencial ? (hasLots ? "Lotes fijados / pendientes" : "Fijado / Pendiente") : "Empaque"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
+          </Field>
+          <Field
+            label={
+              isDiferencial ? (hasLots ? "Lotes fijados / pendientes" : "Fijado / Pendiente") : "Empaque"
+            }
+          >
             {isDiferencial
               ? hasLots
                 ? `${lotFixations.length} / ${contract.lots.length - lotFixations.length}`
                 : `${fixedQuantity} / ${remaining} unidades`
               : contract.packingType || "—"}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-        <Card>
-          <CardHeader>
-            <CardTitle>Certificación</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
+          </Field>
+          <Field label="Certificación">
             {contract.cert || "—"} {contract.certGroup ? `(${contract.certGroup})` : ""}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Puerto de embarque</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
-            {contract.port || "—"}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Mes de embarque</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
+          </Field>
+          <Field label="Puerto">{contract.port || "—"}</Field>
+          <Field label="Mes embarque">
             {contract.shippingMonth
               ? `${contract.shippingMonth} (${
                   contract.shippingHalf === "1"
@@ -183,67 +172,51 @@ export default async function ContratoDetailPage({
                       : "Full"
                 })`
               : "—"}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Broker</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
-            {contract.broker || "—"}
-          </CardContent>
-        </Card>
-        {(contract.buyerRef || contract.buyerRefHistory.length > 0) && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Buyer ref</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm text-neutral-900">
-              <div className="flex flex-col gap-1">
-                <span>{contract.buyerRef || "—"}</span>
-                {contract.buyerRefHistory.length > 1 && (
-                  <details className="text-xs text-neutral-500">
-                    <summary className="cursor-pointer hover:underline">
-                      ver historial ({contract.buyerRefHistory.length})
-                    </summary>
-                    <ul className="mt-1 flex flex-col gap-0.5">
-                      {contract.buyerRefHistory.map((h) => (
-                        <li key={h.id}>
-                          {h.reference} — {h.changedBy.name},{" "}
-                          {h.validFrom.toISOString().slice(0, 10)}
-                          {h.validTo ? ` a ${h.validTo.toISOString().slice(0, 10)}` : " (vigente)"}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-        <Card>
-          <CardHeader>
-            <CardTitle>PSS</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-neutral-900">
-            <div className="flex flex-col gap-1.5">
+          </Field>
+          <Field label="Broker">{contract.broker || "—"}</Field>
+          {(contract.buyerRef || contract.buyerRefHistory.length > 0) && (
+            <Field label="Buyer ref">
+              {contract.buyerRef || "—"}
+              {contract.buyerRefHistory.length > 1 && (
+                <details className="text-xs text-neutral-500">
+                  <summary className="cursor-pointer hover:underline">
+                    ver historial ({contract.buyerRefHistory.length})
+                  </summary>
+                  <ul className="mt-1 flex flex-col gap-0.5">
+                    {contract.buyerRefHistory.map((h) => (
+                      <li key={h.id}>
+                        {h.reference} — {h.changedBy.name}, {h.validFrom.toISOString().slice(0, 10)}
+                        {h.validTo ? ` a ${h.validTo.toISOString().slice(0, 10)}` : " (vigente)"}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </Field>
+          )}
+          <Field label="PSS">
+            <div className="flex flex-col gap-1">
               <Badge variant={pssVariant[pssStatus.tone]}>{pssStatus.label}</Badge>
               {contract.pssRequired && contract.pssGrams && (
                 <span className="text-xs text-neutral-500">{contract.pssGrams} g</span>
               )}
-              <Link href="/pss" className="text-xs text-blue-600 hover:underline">
-                Gestionar en PSS →
-              </Link>
+              {isVoided ? (
+                <span
+                  className="cursor-not-allowed text-xs text-neutral-300"
+                  title="Este contrato está anulado"
+                >
+                  Gestionar en PSS →
+                </span>
+              ) : (
+                <Link href="/pss" className="text-xs text-blue-600 hover:underline">
+                  Gestionar en PSS →
+                </Link>
+              )}
             </div>
-          </CardContent>
-        </Card>
-        {isDiferencial && approvedFixations.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Cobertura FX</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm text-neutral-900">
-              <div className="flex flex-col gap-1.5">
+          </Field>
+          {isDiferencial && approvedFixations.length > 0 && (
+            <Field label="Cobertura FX">
+              <div className="flex flex-col gap-1">
                 <Badge variant={coveredFixations.length >= approvedFixations.length ? "green" : "orange"}>
                   {coveredFixations.length} / {approvedFixations.length} cubiertos
                 </Badge>
@@ -251,51 +224,72 @@ export default async function ContratoDetailPage({
                   Gestionar en Treasury →
                 </Link>
               </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      {contract.pdfUrl && (
-        <a
-          href={contract.pdfUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sm text-blue-600 hover:underline"
-        >
-          Ver PDF del contrato
-        </a>
-      )}
+            </Field>
+          )}
+          <Field label="Documentos">
+            <div className="flex flex-col gap-1">
+              <Badge variant={displaySignatureStatus(contract.signatureStatus).variant}>
+                {displaySignatureStatus(contract.signatureStatus).label}
+              </Badge>
+              <div className="flex gap-1.5 text-[11px] text-neutral-400">
+                <span className={contract.sentToClientAt ? "text-green-700" : ""}>
+                  {contract.sentToClientAt ? "✓" : "·"} Enviado
+                </span>
+                <span className={contract.clientSignedAt ? "text-green-700" : ""}>
+                  {contract.clientSignedAt ? "✓" : "·"} Cliente
+                </span>
+                <span className={contract.ourSignedAt ? "text-green-700" : ""}>
+                  {contract.ourSignedAt ? "✓" : "·"} Invercafe
+                </span>
+              </div>
+              {contract.pdfUrl && (
+                <a
+                  href={contract.pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-blue-600 hover:underline"
+                >
+                  Ver último documento
+                </a>
+              )}
+              {isVoided ? (
+                <span
+                  className="cursor-not-allowed text-xs text-neutral-300"
+                  title="Este contrato está anulado"
+                >
+                  Gestionar en Documentos →
+                </span>
+              ) : (
+                <Link
+                  href="/contratos/documentos"
+                  className="text-xs text-blue-600 hover:underline"
+                >
+                  Gestionar en Documentos →
+                </Link>
+              )}
+            </div>
+          </Field>
+        </CardContent>
+      </Card>
 
       {hasLots && (
         <>
           {isDiferencial && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Promedio ponderado</CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm text-neutral-900">
+            <Card>
+              <CardContent className="grid grid-cols-3 gap-x-6 gap-y-4 p-4">
+                <Field label="Promedio ponderado">
                   {weightedAverage !== null ? `${weightedAverage.toFixed(2)} usd cents/lb` : "—"}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Diferencial</CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm text-neutral-900">
+                </Field>
+                <Field label="Diferencial">
                   {formatDiferencial(contract.price)} usd cents/lb
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Total factura</CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm font-medium text-neutral-900">
-                  {invoiceTotal !== null ? `${invoiceTotal.toFixed(2)} usd cents/lb` : "—"}
-                </CardContent>
-              </Card>
-            </div>
+                </Field>
+                <Field label="Total factura">
+                  <span className="font-medium">
+                    {invoiceTotal !== null ? `${invoiceTotal.toFixed(2)} usd cents/lb` : "—"}
+                  </span>
+                </Field>
+              </CardContent>
+            </Card>
           )}
 
           <Card>
@@ -309,6 +303,7 @@ export default async function ContratoDetailPage({
                 contractKgPerUnit={contract.kgPerUnit}
                 contractPort={contract.port}
                 isDiferencial={isDiferencial}
+                readOnly={isVoided}
                 lots={contract.lots.map((lot) => {
                   const fixation = lot.fixations.find((f) => f.approvalStatus !== "RECHAZADO");
                   const blockers: string[] = [];
@@ -323,6 +318,7 @@ export default async function ContratoDetailPage({
                     containerSize: lot.containerSize,
                     port: lot.port,
                     icoLotNumber: lot.icoLotNumber,
+                    icoCoffeeYear: lot.icoCoffeeYear,
                     pssStatus: summarizePssStatus(contract.pssRequired, [lot]),
                     fixation: fixation
                       ? {

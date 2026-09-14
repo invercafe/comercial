@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isContractVoided } from "@/lib/contract-guard";
 
 const bulkSchema = z
   .object({
@@ -40,6 +41,10 @@ export async function POST(req: Request) {
   const skipped: { lotId: string; reason: string }[] = [];
 
   for (const lot of lots) {
+    if (isContractVoided(lot.contract.status)) {
+      skipped.push({ lotId: lot.id, reason: "El contrato está anulado" });
+      continue;
+    }
     if (lot.type !== "FISICO" || !lot.contract.pssRequired) {
       skipped.push({ lotId: lot.id, reason: "No requiere PSS" });
       continue;

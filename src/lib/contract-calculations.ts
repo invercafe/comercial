@@ -155,13 +155,90 @@ export function summarizePssStatus(pssRequired: boolean, lots: PssLot[]) {
 }
 
 /**
- * Collapses the underlying contract status into the three states the
- * Estado column shows: Fijado (green), Fijado parcial (orange), and
- * everything else — not yet approved, no fixations, or cancelled — as
- * Sin fijar (red).
+ * Collapses the underlying contract status into the states the Estado
+ * column shows: Anulado (gray, un contrato dado de baja) tiene prioridad
+ * sobre cualquier otra cosa; luego Fijado (green), Fijado parcial (orange),
+ * y todo lo demás — no aprobado, sin fijaciones — como Sin fijar (red).
  */
 export function displayContractStatus(status: string) {
+  if (status === "CANCELADO") return { label: "Anulado", variant: "gray" as const };
   if (status === "FIJADO") return { label: "Fijado", variant: "green" as const };
   if (status === "FIJADO_PARCIAL") return { label: "Fijado parcial", variant: "orange" as const };
   return { label: "Sin fijar", variant: "red" as const };
+}
+
+/**
+ * Estado del ciclo de firma de un contrato: sin documento aún, enviado al
+ * cliente para que firme, ya firmado por el cliente (falta contrafirmar) y
+ * completado (firmado por ambas partes y enviado de vuelta).
+ */
+export function displaySignatureStatus(status: string) {
+  if (status === "COMPLETADO") return { label: "Completado", variant: "green" as const };
+  if (status === "FIRMADO_CLIENTE")
+    return { label: "Firmado por cliente", variant: "blue" as const };
+  if (status === "ENVIADO_CLIENTE")
+    return { label: "Enviado al cliente", variant: "orange" as const };
+  return { label: "Pendiente", variant: "gray" as const };
+}
+
+/** Orden estricto del proceso logístico posterior a la SI — gobierna qué etapa puede seguir. */
+export const LOGISTICS_STAGES = [
+  "TIENE_BOOKING",
+  "ASIGNADO",
+  "PROGRAMADO",
+  "DESPACHADO",
+  "TIENE_DOCS",
+] as const;
+
+export type LogisticsStage = (typeof LOGISTICS_STAGES)[number];
+
+/** La etapa que sigue a `current` (o "TIENE_BOOKING" si aún no hay ninguna), o null si ya está en la última. */
+export function nextLogisticsStage(current: LogisticsStage | null): LogisticsStage | null {
+  if (current === null) return LOGISTICS_STAGES[0];
+  const index = LOGISTICS_STAGES.indexOf(current);
+  return LOGISTICS_STAGES[index + 1] ?? null;
+}
+
+/** La etapa anterior a `current`, o null si `current` es la primera o ya no hay ninguna. */
+export function previousLogisticsStage(current: LogisticsStage | null): LogisticsStage | null {
+  if (current === null) return null;
+  const index = LOGISTICS_STAGES.indexOf(current);
+  return index > 0 ? LOGISTICS_STAGES[index - 1] : null;
+}
+
+const LOGISTICS_STAGE_LABELS: Record<LogisticsStage, string> = {
+  TIENE_BOOKING: "Tiene booking",
+  ASIGNADO: "Asignado",
+  PROGRAMADO: "Programado",
+  DESPACHADO: "Despachado",
+  TIENE_DOCS: "Tiene docs",
+};
+
+export function displayLogisticsStatus(status: LogisticsStage | null) {
+  if (!status) return { label: "Sin iniciar", variant: "gray" as const };
+  if (status === "TIENE_DOCS") return { label: LOGISTICS_STAGE_LABELS[status], variant: "green" as const };
+  return { label: LOGISTICS_STAGE_LABELS[status], variant: "orange" as const };
+}
+
+type SiLot = { type: string; shippingInstructions: { active: boolean }[] };
+
+/**
+ * Rollup de SI a nivel de contrato: verde solo si TODOS los lotes físicos
+ * tienen una SI activa, rojo si falta alguno — mismo criterio de
+ * "todo o nada" que summarizePssStatus usa para "Aprobada".
+ */
+export function summarizeSiStatus(lots: SiLot[]) {
+  const fisicoLots = lots.filter((l) => l.type === "FISICO");
+  if (fisicoLots.length === 0) return { label: "No aplica", tone: "neutral" as const };
+  const allHaveSi = fisicoLots.every((l) => l.shippingInstructions.some((si) => si.active));
+  return allHaveSi
+    ? { label: "Con SI", tone: "green" as const }
+    : { label: "Sin SI", tone: "red" as const };
+}
+
+export function displayDocumentKind(kind: string) {
+  if (kind === "BORRADOR") return "Borrador";
+  if (kind === "FIRMADO_CLIENTE") return "Firmado por cliente";
+  if (kind === "FIRMADO_FINAL") return "Firmado final (ambas partes)";
+  return "Otro";
 }

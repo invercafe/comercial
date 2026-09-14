@@ -5,11 +5,13 @@ import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
 import { calculateContractTotals, hasAtMostTwoDecimals } from "@/lib/contract-calculations";
 import { generateContractNumber } from "@/lib/contracts";
+import { buildDocumentFileName } from "@/lib/document-naming";
 
 const createContractSchema = z
   .object({
     client: z.string().min(1),
     clientFinal: z.string().optional(),
+    clientEmail: z.string().email().optional().or(z.literal("")),
     contractDate: z.string().min(1),
     buyerRef: z.string().optional(),
     broker: z.string().optional(),
@@ -112,6 +114,7 @@ export async function POST(req: Request) {
       contractNumber,
       client: data.client,
       clientFinal: data.clientFinal,
+      clientEmail: data.clientEmail || undefined,
       contractDate: new Date(data.contractDate),
       buyerRef: data.buyerRef,
       broker: data.broker,
@@ -145,6 +148,22 @@ export async function POST(req: Request) {
   if (data.buyerRef) {
     await prisma.buyerRefHistory.create({
       data: { contractId: contract.id, reference: data.buyerRef, changedById: session.user.id },
+    });
+  }
+
+  if (data.pdfUrl) {
+    await prisma.contractDocument.create({
+      data: {
+        contractId: contract.id,
+        fileUrl: data.pdfUrl,
+        fileName: buildDocumentFileName({
+          contractNumber: contract.contractNumber,
+          buyerRef: contract.buyerRef,
+          kind: "BORRADOR",
+        }),
+        kind: "BORRADOR",
+        uploadedById: session.user.id,
+      },
     });
   }
 

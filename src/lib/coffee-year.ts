@@ -12,3 +12,16 @@ export function getCoffeeYear(date: Date = new Date()): string {
 export function formatIcoLotNumber(n: number): string {
   return String(n).padStart(5, "0");
 }
+
+/**
+ * "2025-2026" -> "25/26" — la numeración ICO se reinicia cada año cafetero
+ * (1 oct), así que el mismo número puede repetirse en años distintos. Este
+ * formato corto se muestra solo al pasar el mouse (title/tooltip) para no
+ * ocupar espacio permanente en las tablas.
+ */
+export function shortCoffeeYear(icoCoffeeYear: string | null | undefined): string | null {
+  if (!icoCoffeeYear) return null;
+  const [start, end] = icoCoffeeYear.split("-");
+  if (!start || !end) return icoCoffeeYear;
+  return `${start.slice(-2)}/${end.slice(-2)}`;
+}

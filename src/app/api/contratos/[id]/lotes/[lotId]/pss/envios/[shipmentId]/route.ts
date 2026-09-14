@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const updateShipmentSchema = z.object({
   sentDate: z.string().min(1).optional(),
@@ -27,10 +28,13 @@ export async function PATCH(
 
   const shipment = await prisma.pssShipment.findUnique({
     where: { id: shipmentId },
-    include: { lot: true },
+    include: { lot: { include: { contract: true } } },
   });
   if (!shipment || shipment.lotId !== lotId || shipment.lot.contractId !== id) {
     return NextResponse.json({ error: "Envío no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(shipment.lot.contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
   if (!shipment.active) {
     return NextResponse.json(

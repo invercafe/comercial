@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getCoffeeYear } from "@/lib/coffee-year";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const assignSchema = z.object({
   icoLotNumber: z.string().regex(/^\d{5}$/, "Debe ser un número de 5 dígitos"),
@@ -24,9 +25,15 @@ export async function POST(
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const lot = await prisma.contractLot.findUnique({ where: { id: lotId } });
+  const lot = await prisma.contractLot.findUnique({
+    where: { id: lotId },
+    include: { contract: true },
+  });
   if (!lot || lot.contractId !== id) {
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(lot.contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
   if (lot.type !== "FISICO") {
     return NextResponse.json(
@@ -70,9 +77,15 @@ export async function DELETE(
   }
 
   const { id, lotId } = await params;
-  const lot = await prisma.contractLot.findUnique({ where: { id: lotId } });
+  const lot = await prisma.contractLot.findUnique({
+    where: { id: lotId },
+    include: { contract: true },
+  });
   if (!lot || lot.contractId !== id) {
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(lot.contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
 
   const updated = await prisma.contractLot.update({

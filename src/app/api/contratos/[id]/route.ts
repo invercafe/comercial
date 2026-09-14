@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
 import { reconcileContractLots } from "@/lib/contracts";
 import { hasAtMostTwoDecimals } from "@/lib/contract-calculations";
+import { buildDocumentFileName } from "@/lib/document-naming";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 export async function GET(
   _req: Request,
@@ -34,6 +36,7 @@ const updateContractSchema = z
   .object({
     client: z.string().min(1),
     clientFinal: z.string().optional(),
+    clientEmail: z.string().email().optional().or(z.literal("")),
     contractDate: z.string().min(1),
     buyerRef: z.string().optional(),
     broker: z.string().optional(),
@@ -103,6 +106,9 @@ export async function PATCH(
   if (!existing) {
     return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });
   }
+  if (isContractVoided(existing.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
+  }
 
   const body = await req.json();
   const parsed = updateContractSchema.safeParse(body);
@@ -132,6 +138,7 @@ export async function PATCH(
     data: {
       client: data.client,
       clientFinal: data.clientFinal,
+      clientEmail: data.clientEmail || null,
       contractDate: new Date(data.contractDate),
       buyerRef: data.buyerRef,
       broker: data.broker,
@@ -158,6 +165,25 @@ export async function PATCH(
       containerSize: data.containerSize,
     },
   });
+
+  // Si se subió un PDF nuevo, además de actualizar el puntero rápido
+  // (Contract.pdfUrl) queda como una versión nueva en el repositorio de
+  // documentos — nunca se pierde el rastro de versiones anteriores.
+  if (data.pdfUrl && data.pdfUrl !== existing.pdfUrl) {
+    await prisma.contractDocument.create({
+      data: {
+        contractId: id,
+        fileUrl: data.pdfUrl,
+        fileName: buildDocumentFileName({
+          contractNumber: existing.contractNumber,
+          buyerRef: data.buyerRef ?? existing.buyerRef,
+          kind: "BORRADOR",
+        }),
+        kind: "BORRADOR",
+        uploadedById: session.user.id,
+      },
+    });
+  }
 
   // referencia_cliente (buyerRef) queda versionada: si cambió, se cierra la
   // versión vigente y se abre una nueva con quién y cuándo la cambió — el

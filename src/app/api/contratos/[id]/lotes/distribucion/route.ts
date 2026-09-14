@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { CONTAINER_KG_LIMITS } from "@/lib/contract-calculations";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const distributionSchema = z.object({
   lots: z
@@ -54,6 +55,9 @@ export async function PATCH(
   });
   if (!contract) {
     return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
 
   const lotsById = new Map(contract.lots.map((l) => [l.id, l]));

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
 import { recomputeContractStatus } from "@/lib/contracts";
 import { hasAtMostTwoDecimals } from "@/lib/contract-calculations";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const bulkFixationSchema = z.object({
   lotIds: z.array(z.string().min(1)).min(1),
@@ -35,6 +36,9 @@ export async function POST(
   const contract = await prisma.contract.findUnique({ where: { id } });
   if (!contract) {
     return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
   if (contract.priceType !== "DIFERENCIAL") {
     return NextResponse.json(

@@ -12,6 +12,7 @@ import { IcoLotNumberAssigner } from "@/components/forms/ico-lot-number-assigner
 import { LotFixationForm } from "@/components/forms/lot-fixation-form";
 import { EditFixationForm } from "@/components/forms/edit-fixation-form";
 import { CONTAINER_KG_LIMITS, suggestLotUnidades } from "@/lib/contract-calculations";
+import { shortCoffeeYear } from "@/lib/coffee-year";
 import { cn } from "@/lib/utils";
 
 const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
@@ -29,6 +30,7 @@ type Lot = {
   containerSize: string | null;
   port: string | null;
   icoLotNumber: string | null;
+  icoCoffeeYear: string | null;
   pssStatus: { label: string; tone: string };
   fixation: { id: string; fixedPrice: number; fixedDate: string } | null;
   blockers: string[];
@@ -50,6 +52,7 @@ export function LotsTable({
   contractPort,
   isDiferencial,
   lots,
+  readOnly = false,
 }: {
   contractId: string;
   contractQuantity: number;
@@ -57,6 +60,7 @@ export function LotsTable({
   contractPort: string | null;
   isDiferencial: boolean;
   lots: Lot[];
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [editingDistribution, setEditingDistribution] = useState(false);
@@ -268,8 +272,27 @@ export function LotsTable({
 
   function renderIco(lot: Lot) {
     if (lot.type !== "FISICO") return <span className="text-xs text-neutral-400">No aplica</span>;
+    if (readOnly) {
+      return (
+        <span
+          className="text-xs text-neutral-600"
+          title={
+            shortCoffeeYear(lot.icoCoffeeYear)
+              ? `Año cafetero ${shortCoffeeYear(lot.icoCoffeeYear)}`
+              : undefined
+          }
+        >
+          {lot.icoLotNumber ?? "—"}
+        </span>
+      );
+    }
     return (
-      <IcoLotNumberAssigner contractId={contractId} lotId={lot.id} icoLotNumber={lot.icoLotNumber} />
+      <IcoLotNumberAssigner
+        contractId={contractId}
+        lotId={lot.id}
+        icoLotNumber={lot.icoLotNumber}
+        icoCoffeeYear={lot.icoCoffeeYear}
+      />
     );
   }
 
@@ -292,6 +315,7 @@ export function LotsTable({
   }
 
   function renderAccion(lot: Lot) {
+    if (readOnly) return null;
     if (lot.fixation) {
       return (
         <EditFixationForm
@@ -307,7 +331,7 @@ export function LotsTable({
 
   return (
     <div className="flex flex-col gap-3">
-      {!editingDistribution && isDiferencial && selectedForFixation.size > 0 && (
+      {!readOnly && !editingDistribution && isDiferencial && selectedForFixation.size > 0 && (
         <div className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
           <span className="text-sm font-medium text-neutral-900">
             {selectedForFixation.size} lote{selectedForFixation.size === 1 ? "" : "s"} seleccionado
@@ -341,7 +365,7 @@ export function LotsTable({
       )}
       {bulkFixMessage && <p className="text-xs text-neutral-600">{bulkFixMessage}</p>}
 
-      {!editingDistribution && selectedForIco.size > 0 && (
+      {!readOnly && !editingDistribution && selectedForIco.size > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <span className="text-sm font-medium text-neutral-900">
             {selectedForIco.size} lote{selectedForIco.size === 1 ? "" : "s"} seleccionado
@@ -362,7 +386,7 @@ export function LotsTable({
         <tr>
           {isDiferencial && (
             <th className="pb-2 font-medium">
-              {fixableLotIds.length > 0 && (
+              {!readOnly && fixableLotIds.length > 0 && (
                 <input
                   type="checkbox"
                   checked={allFixableSelected}
@@ -382,7 +406,7 @@ export function LotsTable({
           <th className="pb-2 font-medium">Puerto</th>
           <th className="pb-2 font-medium">
             <div className="flex items-center gap-1">
-              {icoAssignableLotIds.length > 0 && (
+              {!readOnly && icoAssignableLotIds.length > 0 && (
                 <input
                   type="checkbox"
                   checked={allIcoSelected}
@@ -407,7 +431,7 @@ export function LotsTable({
             <tr key={lot.id} className="border-t border-neutral-100">
               {isDiferencial && (
                 <td className="py-2">
-                  {!lot.fixation && (
+                  {!readOnly && !lot.fixation && (
                     <input
                       type="checkbox"
                       checked={selectedForFixation.has(lot.id)}
@@ -443,7 +467,7 @@ export function LotsTable({
               </td>
               <td className="py-2">
                 <div className="flex items-center gap-2">
-                  {lot.type === "FISICO" && !lot.icoLotNumber && (
+                  {!readOnly && lot.type === "FISICO" && !lot.icoLotNumber && (
                     <input
                       type="checkbox"
                       checked={selectedForIco.has(lot.id)}
@@ -595,9 +619,11 @@ export function LotsTable({
               </div>
             ) : (
               <div className="flex items-center justify-between">
-                <Button type="button" size="sm" variant="outline" onClick={startEditingDistribution}>
-                  Editar distribución
-                </Button>
+                {!readOnly && (
+                  <Button type="button" size="sm" variant="outline" onClick={startEditingDistribution}>
+                    Editar distribución
+                  </Button>
+                )}
                 <span
                   className={cn(
                     "text-sm font-medium",

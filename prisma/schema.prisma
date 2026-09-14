@@ -41,6 +41,28 @@ enum FxForwardStatus {
   ROLLOVER
 }
 
+enum DocumentKind {
+  BORRADOR
+  FIRMADO_CLIENTE
+  FIRMADO_FINAL
+  OTRO
+}
+
+enum ContractSignatureStatus {
+  PENDIENTE
+  ENVIADO_CLIENTE
+  FIRMADO_CLIENTE
+  COMPLETADO
+}
+
+enum LogisticsStatus {
+  TIENE_BOOKING
+  ASIGNADO
+  PROGRAMADO
+  DESPACHADO
+  TIENE_DOCS
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -50,12 +72,21 @@ model User {
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
 
+  // Imagen de la firma manuscrita (PNG, idealmente con fondo transparente)
+  // que este usuario reutiliza para contrafirmar documentos desde el
+  // repositorio, sin tener que subirla cada vez.
+  signatureImageUrl String?
+
   contractsCreated  Contract[] @relation("ContractCreatedBy")
   contractsApproved Contract[] @relation("ContractApprovedBy")
   fixationsCreated  Fixation[] @relation("FixationCreatedBy")
   fixationsApproved Fixation[] @relation("FixationApprovedBy")
   forwardsCreated   Forward[]  @relation("ForwardCreatedBy")
   buyerRefChanges   BuyerRefHistory[] @relation("BuyerRefChangedBy")
+  documentsUploaded ContractDocument[] @relation("DocumentUploadedBy")
+  documentsSent     ContractDocument[] @relation("DocumentSentBy")
+  shippingInstructionsReceived ShippingInstruction[]
+  logisticsEvidenceRegistered  LogisticsEvidence[]
 }
 
 model Contract {
@@ -67,9 +98,13 @@ model Contract {
   clientFinal    String?
   contractDate   DateTime
 
-  buyerRef  String?
-  broker    String?
-  brokerRef String?
+  buyerRef   String?
+  // Correo del cliente para el envío de documentos/contratos firmados. Se
+  // usa como destinatario sugerido al enviar por correo desde el
+  // repositorio de documentos.
+  clientEmail String?
+  broker     String?
+  brokerRef  String?
 
   quantity          Float
   kgPerUnit         Float
@@ -107,9 +142,54 @@ model Contract {
   approvedAt      DateTime?
   approvalComment String?
 
+  // Estado del ciclo de firma del contrato, calculado a partir de los tres
+  // hechos explícitos de abajo (no del último documento subido, que puede
+  // no reflejar la realidad si alguien sube algo fuera de orden). No
+  // reemplaza el pdfUrl (que sigue apuntando al documento más reciente
+  // para acceso rápido); la fuente de verdad completa del historial de
+  // versiones/documentos es ContractDocument.
+  signatureStatus ContractSignatureStatus @default(PENDIENTE)
+
+  // Los tres hechos que realmente importan del proceso de firma, cada uno
+  // independiente: se pudo enviar sin que el cliente haya firmado todavía,
+  // el cliente pudo firmar y devolverlo por fuera de la herramienta antes
+  // de que nosotros lo supiéramos, etc. signatureStatus se deriva de estos
+  // tres, nunca al revés.
+  sentToClientAt DateTime?
+  clientSignedAt DateTime?
+  ourSignedAt    DateTime?
+
   fixations       Fixation[]
   lots            ContractLot[]
   buyerRefHistory BuyerRefHistory[]
+  documents       ContractDocument[]
+}
+
+/**
+ * Repositorio de documentos del contrato (borrador, firmado por el cliente,
+ * firmado final por ambas partes, u otro). Nunca se borra ni se
+ * sobrescribe: cada subida es una versión nueva que queda en el historial,
+ * igual que PssShipment (archivar, no borrar) y BuyerRefHistory (versionar,
+ * no sobrescribir).
+ */
+model ContractDocument {
+  id         String       @id @default(cuid())
+  contractId String
+  contract   Contract     @relation(fields: [contractId], references: [id])
+  fileUrl    String
+  fileName   String
+  kind       DocumentKind
+  notes      String?
+
+  uploadedById String
+  uploadedBy   User     @relation("DocumentUploadedBy", fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+
+  // Se llenan cuando este documento se envía por correo al cliente.
+  sentToClientAt DateTime?
+  sentToEmail    String?
+  sentById       String?
+  sentBy         User?     @relation("DocumentSentBy", fields: [sentById], references: [id])
 }
 
 /**
@@ -145,12 +225,73 @@ model ContractLot {
   containerSize String?
   port          String?
 
-  fixations    Fixation[]
-  pssShipments PssShipment[]
-  forwards     Forward[]
+  // Marcador de estado del proceso logístico posterior a la SI (booking,
+  // instrucción de trilla, transporte, despacho, documentos). Avanza en
+  // orden estricto — ver LOGISTICS_STAGES en contract-calculations.ts.
+  logisticsStatus LogisticsStatus?
+
+  // Fechas manuales, independientes del marcador de estado de arriba.
+  fechaEnvioPuerto      DateTime?
+  fechaZarpe            DateTime?
+  fechaCierreDocumental DateTime?
+
+  fixations            Fixation[]
+  pssShipments         PssShipment[]
+  forwards             Forward[]
+  shippingInstructions ShippingInstruction[]
+  logisticsEvidence    LogisticsEvidence[]
 
   @@unique([contractId, lotNumber])
   @@unique([icoCoffeeYear, icoLotNumber])
+}
+
+/**
+ * Shipping Instructions (SI) que el cliente envía después de aprobada la
+ * muestra, para poder programar el resto de la exportación. Llegan como
+ * archivo adjunto o como texto pegado directo del cuerpo de un correo — se
+ * admite cualquiera de los dos, o ambos. Igual que PSS: nunca se borra, se
+ * archiva (active: false) y queda una gestión nueva.
+ */
+model ShippingInstruction {
+  id       String      @id @default(cuid())
+  lotId    String
+  lot      ContractLot @relation(fields: [lotId], references: [id])
+
+  fileUrl     String?
+  fileName    String?
+  textContent String?
+
+  receivedAt   DateTime @default(now())
+  receivedById String
+  receivedBy   User     @relation(fields: [receivedById], references: [id])
+
+  active Boolean @default(true)
+}
+
+/**
+ * Evidencia adjunta a cada etapa del proceso logístico posterior a la SI
+ * (confirmación de booking, formato de instrucción de trilla, itinerario de
+ * transporte, evidencia de despacho, documentos de embarque). Igual que SI y
+ * PSS: nunca se borra, se archiva (active: false) cuando se revierte una
+ * etapa. Puede haber más de una fila activa por (lote, etapa) — por ejemplo
+ * TIENE_DOCS normalmente junta varios documentos (BL, factura, packing
+ * list...), no solo uno.
+ */
+model LogisticsEvidence {
+  id    String          @id @default(cuid())
+  lotId String
+  lot   ContractLot     @relation(fields: [lotId], references: [id])
+  stage LogisticsStatus
+
+  fileUrl     String?
+  fileName    String?
+  textContent String?
+
+  registeredAt   DateTime @default(now())
+  registeredById String
+  registeredBy   User     @relation(fields: [registeredById], references: [id])
+
+  active Boolean @default(true)
 }
 
 model PssShipment {

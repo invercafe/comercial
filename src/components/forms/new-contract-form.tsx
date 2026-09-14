@@ -28,6 +28,7 @@ function todayIso() {
 const BLANK_FORM = {
   client: "",
   clientFinal: "",
+  clientEmail: "",
   contractDate: todayIso(),
   buyerRef: "",
   broker: "",
@@ -206,6 +207,16 @@ export function NewContractForm({
                 value={form.clientFinal}
                 onChange={(v) => update("clientFinal", v)}
                 placeholder="Sin cliente final"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Correo del cliente (opcional)</Label>
+              <Input
+                type="email"
+                value={form.clientEmail}
+                onChange={(e) => update("clientEmail", e.target.value)}
+                placeholder="para enviar documentos y contratos firmados"
               />
             </div>
 
@@ -540,12 +551,26 @@ export function NewContractForm({
           <section className="flex flex-col gap-4 border-t border-neutral-100 pt-4">
             <div className="flex flex-col gap-1.5">
               <Label>Adjuntar PDF del contrato (opcional)</Label>
-              <input
-                type="file"
-                accept="application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="text-sm"
-              />
+              <div className="flex items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => document.getElementById("contract-pdf-input")?.click()}
+                >
+                  {file ? "Cambiar archivo" : "Subir archivo"}
+                </Button>
+                <span className="text-sm text-neutral-500">
+                  {file ? file.name : "Ningún archivo seleccionado"}
+                </span>
+                <input
+                  id="contract-pdf-input"
+                  type="file"
+                  accept="application/pdf"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  className="hidden"
+                />
+              </div>
             </div>
 
             <div className="flex flex-col gap-1.5">

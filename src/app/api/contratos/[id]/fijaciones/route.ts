@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
 import { recomputeContractStatus } from "@/lib/contracts";
 import { hasAtMostTwoDecimals } from "@/lib/contract-calculations";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const createFixationSchema = z.object({
   fixedQuantity: z.coerce.number().positive(),
@@ -38,6 +39,9 @@ export async function POST(
   });
   if (!contract) {
     return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
 
   if (contract.priceType !== "DIFERENCIAL") {

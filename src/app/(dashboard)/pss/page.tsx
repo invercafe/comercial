@@ -8,7 +8,10 @@ export default async function PssPage() {
       lots: {
         where: { type: "FISICO" },
         orderBy: { lotNumber: "asc" },
-        include: { pssShipments: { orderBy: { createdAt: "asc" } } },
+        include: {
+          pssShipments: { orderBy: { createdAt: "asc" } },
+          shippingInstructions: { orderBy: { receivedAt: "asc" }, include: { receivedBy: true } },
+        },
       },
     },
     orderBy: { contractDate: "desc" },
@@ -23,10 +26,12 @@ export default async function PssPage() {
         quality: contract.quality,
         pssRequired: contract.pssRequired,
         pssGrams: contract.pssGrams,
+        status: contract.status,
         lots: contract.lots.map((lot) => ({
           id: lot.id,
           lotNumber: lot.lotNumber,
           icoLotNumber: lot.icoLotNumber,
+          icoCoffeeYear: lot.icoCoffeeYear,
           pssShipments: lot.pssShipments.map((s) => ({
             id: s.id,
             sentDate: s.sentDate.toISOString().slice(0, 10),
@@ -34,6 +39,15 @@ export default async function PssPage() {
             approvalStatus: s.approvalStatus,
             approvalDate: s.approvalDate ? s.approvalDate.toISOString().slice(0, 10) : null,
             active: s.active,
+          })),
+          shippingInstructions: lot.shippingInstructions.map((si) => ({
+            id: si.id,
+            fileUrl: si.fileUrl,
+            fileName: si.fileName,
+            textContent: si.textContent,
+            receivedAt: si.receivedAt.toISOString().slice(0, 10),
+            receivedByName: si.receivedBy.name,
+            active: si.active,
           })),
         })),
       }))}

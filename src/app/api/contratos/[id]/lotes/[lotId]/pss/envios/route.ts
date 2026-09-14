@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const createShipmentSchema = z.object({
   sentDate: z.string().min(1),
@@ -32,6 +33,9 @@ export async function POST(
   });
   if (!lot || lot.contractId !== id) {
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(lot.contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
   if (lot.type !== "FISICO") {
     return NextResponse.json(
@@ -77,9 +81,15 @@ export async function DELETE(
   }
 
   const { id, lotId } = await params;
-  const lot = await prisma.contractLot.findUnique({ where: { id: lotId } });
+  const lot = await prisma.contractLot.findUnique({
+    where: { id: lotId },
+    include: { contract: true },
+  });
   if (!lot || lot.contractId !== id) {
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(lot.contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
 
   await prisma.pssShipment.updateMany({

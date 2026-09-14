@@ -4,7 +4,11 @@ import { ForwardsManager } from "@/components/forms/forwards-manager";
 
 export default async function TreasuryPage() {
   const contracts = await prisma.contract.findMany({
-    where: { priceType: "DIFERENCIAL", lots: { some: { type: "FISICO" } } },
+    where: {
+      priceType: "DIFERENCIAL",
+      status: { not: "CANCELADO" },
+      lots: { some: { type: "FISICO" } },
+    },
     include: {
       lots: {
         where: { type: "FISICO" },
@@ -23,6 +27,7 @@ export default async function TreasuryPage() {
       contracts={contracts.map((contract) => ({
         id: contract.id,
         contractNumber: contract.contractNumber,
+        buyerRef: contract.buyerRef,
         client: contract.client,
         kgPerUnit: contract.kgPerUnit,
         contractPrice: contract.price,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const createForwardSchema = z.object({
   bank: z.string().min(1),
@@ -40,6 +41,9 @@ export async function POST(
   });
   if (!lot || lot.contractId !== id) {
     return NextResponse.json({ error: "Lote no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(lot.contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
   if (lot.type !== "FISICO") {
     return NextResponse.json(

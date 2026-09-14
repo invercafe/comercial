@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getCoffeeYear, formatIcoLotNumber } from "@/lib/coffee-year";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const bulkIcoSchema = z.object({
   lotIds: z.array(z.string().min(1)).min(1),
@@ -22,6 +23,14 @@ export async function POST(
   const parsed = bulkIcoSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const contract = await prisma.contract.findUnique({ where: { id } });
+  if (!contract) {
+    return NextResponse.json({ error: "Contrato no encontrado" }, { status: 404 });
+  }
+  if (isContractVoided(contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
 
   const lots = await prisma.contractLot.findMany({

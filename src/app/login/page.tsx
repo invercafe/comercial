@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
@@ -39,9 +40,17 @@ export default function LoginPage() {
   return (
     <div className="flex flex-1 items-center justify-center bg-neutral-50 p-4">
       <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-lg text-neutral-900">
-            Ventas y Fijaciones
+        <CardHeader className="items-center text-center">
+          <Image
+            src="/invercafe-cerritos-logo.png"
+            alt="Invercafe Cerritos"
+            width={1107}
+            height={939}
+            className="h-24 w-auto object-contain"
+            priority
+          />
+          <CardTitle className="font-outfit bg-gradient-to-r from-emerald-600 via-teal-600 to-amber-500 bg-clip-text text-xl font-bold tracking-tight text-transparent">
+            Invercafe Cerritos Management Tool
           </CardTitle>
           <p className="text-sm text-neutral-500">Ingresa con tu cuenta</p>
         </CardHeader>

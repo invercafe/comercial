@@ -8,17 +8,28 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { LotPssTracker } from "@/components/forms/lot-pss-tracker";
+import { shortCoffeeYear } from "@/lib/coffee-year";
 
 type PssLot = {
   id: string;
   lotNumber: number;
   icoLotNumber: string | null;
+  icoCoffeeYear: string | null;
   pssShipments: {
     id: string;
     sentDate: string;
     dhlTracking: string | null;
     approvalStatus: string | null;
     approvalDate: string | null;
+    active: boolean;
+  }[];
+  shippingInstructions: {
+    id: string;
+    fileUrl: string | null;
+    fileName: string | null;
+    textContent: string | null;
+    receivedAt: string;
+    receivedByName: string;
     active: boolean;
   }[];
 };
@@ -28,6 +39,15 @@ function latestActiveShipment(lot: PssLot | undefined) {
   return active.length > 0 ? active[active.length - 1] : null;
 }
 
+// Un lote solo necesita "Registrar envío" si nunca se le ha enviado nada
+// (sin envío vigente) o si el último intento fue rechazado y toca reenviar
+// una muestra nueva. Si ya tiene un envío pendiente o aprobado, esa opción
+// no aplica — lo único que queda es decidir la aprobación.
+function needsEnvio(lot: PssLot | undefined) {
+  const latest = latestActiveShipment(lot);
+  return !latest || latest.approvalStatus === "RECHAZADO";
+}
+
 type PssContract = {
   id: string;
   contractNumber: string;
@@ -35,6 +55,7 @@ type PssContract = {
   quality: string | null;
   pssRequired: boolean;
   pssGrams: number | null;
+  status: string;
   lots: PssLot[];
 };
 
@@ -49,11 +70,31 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
   const [dhlTracking, setDhlTracking] = useState("");
   const [decision, setDecision] = useState("");
   const [confirmingSameDateDecision, setConfirmingSameDateDecision] = useState(false);
-  const [loading, setLoading] = useState<"envio" | "decision" | null>(null);
+  const [loading, setLoading] = useState<"envio" | "decision" | "si" | null>(null);
   const [message, setMessage] = useState("");
+  const [siFile, setSiFile] = useState<File | null>(null);
+  const [siText, setSiText] = useState("");
 
   const lotsById = new Map<string, PssLot>();
-  contracts.forEach((c) => c.lots.forEach((l) => lotsById.set(l.id, l)));
+  const contractByLotId = new Map<string, PssContract>();
+  contracts.forEach((c) =>
+    c.lots.forEach((l) => {
+      lotsById.set(l.id, l);
+      contractByLotId.set(l.id, c);
+    })
+  );
+
+  // Un lote se puede asignar SI en bloque si aún no tiene una activa y ya
+  // está habilitado para eso — muestra aprobada, o el contrato no requiere
+  // PSS — mismo criterio que canRegisterSi en LotPssTracker.
+  function canAssignSi(lotId: string) {
+    const lot = lotsById.get(lotId);
+    const contract = contractByLotId.get(lotId);
+    if (!lot || !contract) return false;
+    if (lot.shippingInstructions.some((si) => si.active)) return false;
+    return latestActiveShipment(lot)?.approvalStatus === "APROBADO" || !contract.pssRequired;
+  }
+  const showSiSection = Array.from(selected).some(canAssignSi);
 
   // El campo Decisión solo se habilita si ya se digitó (o ya existía
   // guardada) la guía DHL de todos los lotes seleccionados — nunca se puede
@@ -62,6 +103,13 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
     selected.size > 0 &&
     Array.from(selected).every((id) => !!latestActiveShipment(lotsById.get(id))?.dhlTracking);
   const decisionEnabled = dhlTracking.trim() !== "" || allSelectedHaveDhl;
+
+  // "Registrar envío" solo se ofrece si al menos uno de los lotes
+  // seleccionados todavía lo necesita (sin envío, o el último fue
+  // rechazado) — si todos ya tienen un envío vigente, esa opción no aplica.
+  const showEnvioSection = Array.from(selected).some(
+    (id) => contractByLotId.get(id)?.pssRequired && needsEnvio(lotsById.get(id))
+  );
 
   function toggle(lotId: string) {
     setSelected((prev) => {
@@ -117,6 +165,35 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
     submit({ sentDate, dhlTracking: dhlTracking || undefined }, "envio");
   }
 
+  async function applySiBulk() {
+    if (!siFile && !siText.trim()) {
+      setMessage("Adjunta un archivo o pega el texto de la SI.");
+      return;
+    }
+    setLoading("si");
+    setMessage("");
+    const fd = new FormData();
+    fd.append("lotIds", JSON.stringify(Array.from(selected)));
+    if (siFile) fd.append("file", siFile);
+    if (siText.trim()) fd.append("textContent", siText.trim());
+    const res = await fetch("/api/contratos/si/bulk", { method: "POST", body: fd });
+    setLoading(null);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setMessage(typeof data?.error === "string" ? data.error : "No se pudo asignar la SI");
+      return;
+    }
+    const data = await res.json();
+    setMessage(
+      `SI asignada a ${data.applied} lote${data.applied === 1 ? "" : "s"}` +
+        (data.skipped.length > 0 ? ` · ${data.skipped.length} omitido(s)` : "")
+    );
+    setSiFile(null);
+    setSiText("");
+    setSelected(new Set());
+    router.refresh();
+  }
+
   function applyDecision() {
     // Si el envío de alguno de los lotes seleccionados es de hoy mismo,
     // es sospechoso decidir el mismo día — se avisa antes de aplicar.
@@ -153,33 +230,37 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
             </Button>
           </div>
 
-          <div className="flex flex-wrap items-end gap-3 border-t border-blue-100 pt-3">
-            <span className="text-xs font-medium text-neutral-500">1. Registrar envío</span>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-neutral-500">Fecha de envío</label>
-              <Input
-                type="date"
-                value={sentDate}
-                onChange={(e) => setSentDate(e.target.value)}
-                className="w-40"
-              />
+          {showEnvioSection && (
+            <div className="flex flex-wrap items-end gap-3 border-t border-blue-100 pt-3">
+              <span className="text-xs font-medium text-neutral-500">1. Registrar envío</span>
+              <div className="flex flex-col gap-1">
+                <label className="text-xs text-neutral-500">Fecha de envío</label>
+                <Input
+                  type="date"
+                  value={sentDate}
+                  onChange={(e) => setSentDate(e.target.value)}
+                  className="w-40"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className="text-xs text-neutral-500">Nº guía DHL</label>
+                <Input
+                  type="text"
+                  value={dhlTracking}
+                  onChange={(e) => setDhlTracking(e.target.value)}
+                  className="w-40"
+                />
+              </div>
+              <Button type="button" size="sm" disabled={loading !== null} onClick={applyEnvio}>
+                {loading === "envio" ? "Guardando..." : "Guardar envío"}
+              </Button>
             </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-neutral-500">Nº guía DHL</label>
-              <Input
-                type="text"
-                value={dhlTracking}
-                onChange={(e) => setDhlTracking(e.target.value)}
-                className="w-40"
-              />
-            </div>
-            <Button type="button" size="sm" disabled={loading !== null} onClick={applyEnvio}>
-              {loading === "envio" ? "Guardando..." : "Guardar envío"}
-            </Button>
-          </div>
+          )}
 
           <div className="flex flex-wrap items-end gap-3 border-t border-blue-100 pt-3">
-            <span className="text-xs font-medium text-neutral-500">2. Decidir aprobación</span>
+            <span className="text-xs font-medium text-neutral-500">
+              {showEnvioSection ? "2. Decidir aprobación" : "Decidir aprobación"}
+            </span>
             <div className="flex flex-col gap-1">
               <label className="text-xs text-neutral-500">Decisión</label>
               <Select
@@ -228,6 +309,40 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
               </Button>
             )}
           </div>
+
+          {showSiSection && (
+            <div className="flex flex-wrap items-end gap-3 border-t border-blue-100 pt-3">
+              <span className="text-xs font-medium text-neutral-500">Asignar SI</span>
+              <div className="flex flex-col gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => document.getElementById("si-bulk-file")?.click()}
+                >
+                  {siFile ? "Cambiar archivo" : "Adjuntar archivo"}
+                </Button>
+                <input
+                  id="si-bulk-file"
+                  type="file"
+                  accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg"
+                  className="hidden"
+                  onChange={(e) => setSiFile(e.target.files?.[0] ?? null)}
+                />
+                {siFile && <span className="text-[11px] text-neutral-500">{siFile.name}</span>}
+              </div>
+              <textarea
+                placeholder="O pega aquí el texto de la SI (se aplica a todos los lotes seleccionados)"
+                value={siText}
+                onChange={(e) => setSiText(e.target.value)}
+                rows={2}
+                className="w-72 rounded-md border border-neutral-300 px-2 py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+              />
+              <Button type="button" size="sm" disabled={loading !== null} onClick={applySiBulk}>
+                {loading === "si" ? "Guardando..." : "Asignar SI a lotes seleccionados"}
+              </Button>
+            </div>
+          )}
         </div>
       )}
       {message && <p className="text-xs text-neutral-600">{message}</p>}
@@ -236,11 +351,29 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
         <p className="text-sm text-neutral-400">No hay contratos con lotes físicos todavía.</p>
       ) : (
         contracts.map((contract) => {
-          const selectableLotIds = contract.pssRequired ? contract.lots.map((l) => l.id) : [];
+          const isVoided = contract.status === "CANCELADO";
+          const selectableLotIds = !isVoided ? contract.lots.map((l) => l.id) : [];
           const allSelected =
             selectableLotIds.length > 0 && selectableLotIds.every((id) => selected.has(id));
           const someSelected =
             !allSelected && selectableLotIds.some((id) => selected.has(id));
+          if (isVoided) {
+            return (
+              <Card key={contract.id}>
+                <CardContent className="flex items-center gap-2 py-4 text-sm">
+                  <Link
+                    href={`/contratos/${contract.id}`}
+                    className="text-blue-600 hover:underline"
+                  >
+                    {contract.contractNumber}
+                  </Link>
+                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-normal text-neutral-500">
+                    Anulado
+                  </span>
+                </CardContent>
+              </Card>
+            );
+          }
           return (
           <Card key={contract.id}>
             <CardHeader>
@@ -279,13 +412,14 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
                     <th className="px-4 pb-2 font-medium">Envío</th>
                     <th className="px-4 pb-2 font-medium">Guía DHL</th>
                     <th className="px-4 pb-2 font-medium">Aprobación</th>
+                    <th className="px-4 pb-2 font-medium">SI (Shipping Instructions)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {contract.lots.map((lot) => (
                     <tr key={lot.id} className="border-t border-neutral-100">
                       <td className="px-4 py-2">
-                        {contract.pssRequired && (
+                        {!isVoided && (
                           <input
                             type="checkbox"
                             checked={selected.has(lot.id)}
@@ -294,7 +428,14 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
                         )}
                       </td>
                       <td className="px-4 py-2 text-neutral-900">#{lot.lotNumber}</td>
-                      <td className="px-4 py-2 font-mono text-xs text-neutral-500">
+                      <td
+                        className="px-4 py-2 font-mono text-xs text-neutral-500"
+                        title={
+                          shortCoffeeYear(lot.icoCoffeeYear)
+                            ? `Año cafetero ${shortCoffeeYear(lot.icoCoffeeYear)}`
+                            : undefined
+                        }
+                      >
                         {lot.icoLotNumber || "—"}
                       </td>
                       <td className="px-4 py-2 text-neutral-600">{contract.quality || "—"}</td>
@@ -304,6 +445,8 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
                         pssRequired={contract.pssRequired}
                         pssGrams={contract.pssGrams}
                         shipments={lot.pssShipments}
+                        shippingInstructions={lot.shippingInstructions}
+                        readOnly={isVoided}
                       />
                     </tr>
                   ))}

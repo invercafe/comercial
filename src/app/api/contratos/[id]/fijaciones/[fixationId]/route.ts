@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyInternalTeam } from "@/lib/notifications";
 import { recomputeContractStatus } from "@/lib/contracts";
 import { hasAtMostTwoDecimals } from "@/lib/contract-calculations";
+import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
 const updateFixationSchema = z.object({
   fixedPrice: z.coerce
@@ -36,6 +37,9 @@ export async function PATCH(
   });
   if (!fixation || fixation.contractId !== id) {
     return NextResponse.json({ error: "Fijación no encontrada" }, { status: 404 });
+  }
+  if (isContractVoided(fixation.contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
   if (fixation.approvalStatus === "RECHAZADO") {
     return NextResponse.json(
@@ -78,6 +82,9 @@ export async function DELETE(
   });
   if (!fixation || fixation.contractId !== id) {
     return NextResponse.json({ error: "Fijación no encontrada" }, { status: 404 });
+  }
+  if (isContractVoided(fixation.contract.status)) {
+    return NextResponse.json({ error: CONTRACT_VOIDED_ERROR }, { status: 400 });
   }
 
   await prisma.fixation.delete({ where: { id: fixationId } });

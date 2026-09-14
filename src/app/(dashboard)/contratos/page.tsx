@@ -8,8 +8,10 @@ import {
   displayContractStatus,
   formatDiferencial,
   summarizePssStatus,
+  summarizeSiStatus,
 } from "@/lib/contract-calculations";
 import { getShippingMonths } from "@/lib/shipping-months";
+import { shortCoffeeYear } from "@/lib/coffee-year";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -37,6 +39,17 @@ export default async function ContratosPage({
   const shippingMonths = getShippingMonths();
 
   const lotFilter = params.status === "FIJADOS" || params.status === "POR_FIJAR" ? params.status : undefined;
+  // Un contrato anulado no tiene nada que coincida con un filtro (sus campos
+  // se muestran en blanco) — al filtrar activamente se excluyen, para no
+  // ensuciar el resultado con una fila que no aporta nada a lo que se busca.
+  const hasActiveFilter = !!(
+    params.client ||
+    params.quality ||
+    params.shippingMonth ||
+    params.from ||
+    params.to ||
+    lotFilter
+  );
 
   const contracts = await prisma.contract.findMany({
     where: {
@@ -47,6 +60,7 @@ export default async function ContratosPage({
         gte: params.from ? new Date(params.from) : undefined,
         lte: params.to ? new Date(params.to) : undefined,
       },
+      status: hasActiveFilter ? { not: "CANCELADO" } : undefined,
     },
     include: {
       fixations: { include: { lot: true } },
@@ -54,6 +68,7 @@ export default async function ContratosPage({
         include: {
           fixations: { include: { forwards: true } },
           pssShipments: { orderBy: { createdAt: "asc" } },
+          shippingInstructions: { where: { active: true } },
         },
         orderBy: { lotNumber: "asc" },
       },
@@ -78,9 +93,16 @@ export default async function ContratosPage({
         type: lot.type,
         unidades: lot.unidades,
         icoLotNumber: lot.icoLotNumber,
+        icoCoffeeYear: lot.icoCoffeeYear,
         fixation,
         hasForward: fixation ? activeForwards(fixation.forwards).length > 0 : false,
         pssStatus: summarizePssStatus(c.pssRequired, [lot]),
+        hasSi: lot.shippingInstructions.length > 0,
+        fechaEnvioPuerto: lot.fechaEnvioPuerto ? lot.fechaEnvioPuerto.toISOString().slice(0, 10) : null,
+        fechaZarpe: lot.fechaZarpe ? lot.fechaZarpe.toISOString().slice(0, 10) : null,
+        fechaCierreDocumental: lot.fechaCierreDocumental
+          ? lot.fechaCierreDocumental.toISOString().slice(0, 10)
+          : null,
       };
     });
     return {
@@ -100,6 +122,7 @@ export default async function ContratosPage({
       futurePosition: c.futurePosition ?? "",
       fixedKg,
       pssStatus: summarizePssStatus(c.pssRequired, c.lots),
+      siStatus: summarizeSiStatus(c.lots),
       status: c.status,
       approvalStatus: c.approvalStatus,
       lots,
@@ -121,12 +144,13 @@ export default async function ContratosPage({
         return matches ? [r] : [];
       });
 
-  const csvRows = filteredRows.map(({ lots, pssStatus, ...r }) => ({
+  const csvRows = filteredRows.map(({ lots, pssStatus, siStatus, ...r }) => ({
     ...r,
     price: r.priceType === "DIFERENCIAL" ? formatDiferencial(r.price) : r.price.toFixed(2),
     equiBags70kg: r.equiBags70kg.toFixed(1),
     fixedKg: r.priceType === "DIFERENCIAL" ? r.fixedKg : "",
     pss: pssStatus.label,
+    si: siStatus.label,
   }));
 
   return (
@@ -209,13 +233,19 @@ export default async function ContratosPage({
               <th className="px-4 py-2 font-medium">Nº ICO</th>
               <th className="px-4 py-2 font-medium">PSS</th>
               <th className="px-4 py-2 font-medium">FWD</th>
+              <th className="px-4 py-2 font-medium">SI</th>
+              <th className="px-4 py-2 font-medium">Fecha envío a puerto</th>
+              <th className="px-4 py-2 font-medium">Fecha zarpe</th>
+              <th className="px-4 py-2 font-medium">Fecha cierre documental</th>
             </tr>
           </thead>
           <tbody>
-            {filteredRows.map((r) => (
+            {filteredRows.map((r) => {
+              const isVoided = r.status === "CANCELADO";
+              return (
               <Fragment key={r.id}>
                 <tr className="border-t border-neutral-100 hover:bg-neutral-50">
-                  <td className="px-4 py-2 text-neutral-600">{r.contractDate}</td>
+                  <td className="px-4 py-2 text-neutral-600">{isVoided ? "—" : r.contractDate}</td>
                   <td className="px-4 py-2">
                     <Link
                       href={`/contratos/${r.id}`}
@@ -226,7 +256,7 @@ export default async function ContratosPage({
                   </td>
                   <td className="px-4 py-2 text-neutral-900">
                     {r.client}
-                    {r.clientFinal && (
+                    {r.clientFinal && !isVoided && (
                       <span className="block text-xs font-normal text-neutral-400">
                         cliente final: {r.clientFinal}
                       </span>
@@ -237,27 +267,53 @@ export default async function ContratosPage({
                       {displayContractStatus(r.status).label}
                     </Badge>
                   </td>
-                  <td className="px-4 py-2 text-neutral-600">
-                    {r.priceType === "FIJO"
-                      ? `${r.price.toFixed(2)} cents/lb (fijo)`
-                      : `${formatDiferencial(r.price)} cents/lb (dif.)`}
-                  </td>
-                  <td className="px-4 py-2 font-mono text-xs text-neutral-500">
-                    {r.priceType === "DIFERENCIAL" ? r.futurePosition || "—" : "—"}
-                  </td>
-                  <td className="px-4 py-2 text-neutral-600">{r.quality || "—"}</td>
-                  <td className="px-4 py-2 text-neutral-600">
-                    {r.quantity} × {r.kgPerUnit} kg
-                  </td>
-                  <td className="px-4 py-2 text-neutral-600">{r.equiBags70kg.toFixed(1)}</td>
-                  <td className="px-4 py-2 text-neutral-600">{r.shippingMonth || "—"}</td>
-                  <td className="px-4 py-2 text-neutral-600">—</td>
-                  <td className="px-4 py-2">
-                    <Badge variant={pssVariant[r.pssStatus.tone]}>{r.pssStatus.label}</Badge>
-                  </td>
-                  <td className="px-4 py-2"></td>
+                  {isVoided ? (
+                    <>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="px-4 py-2 text-neutral-600">
+                        {r.priceType === "FIJO"
+                          ? `${r.price.toFixed(2)} cents/lb (fijo)`
+                          : `${formatDiferencial(r.price)} cents/lb (dif.)`}
+                      </td>
+                      <td className="px-4 py-2 font-mono text-xs text-neutral-500">
+                        {r.priceType === "DIFERENCIAL" ? r.futurePosition || "—" : "—"}
+                      </td>
+                      <td className="px-4 py-2 text-neutral-600">{r.quality || "—"}</td>
+                      <td className="px-4 py-2 text-neutral-600">
+                        {r.quantity} × {r.kgPerUnit} kg
+                      </td>
+                      <td className="px-4 py-2 text-neutral-600">{r.equiBags70kg.toFixed(1)}</td>
+                      <td className="px-4 py-2 text-neutral-600">{r.shippingMonth || "—"}</td>
+                      <td className="px-4 py-2 text-neutral-600">—</td>
+                      <td className="px-4 py-2">
+                        <Badge variant={pssVariant[r.pssStatus.tone]}>{r.pssStatus.label}</Badge>
+                      </td>
+                      <td className="px-4 py-2"></td>
+                      <td className="px-4 py-2">
+                        <Badge variant={pssVariant[r.siStatus.tone]}>{r.siStatus.label}</Badge>
+                      </td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-4 py-2 text-neutral-400">—</td>
+                    </>
+                  )}
                 </tr>
-                {r.lots.map((lot) => {
+                {!isVoided && r.lots.map((lot) => {
                   const isAdicional = lot.type === "ADICIONAL";
                   const isDiferencial = r.priceType === "DIFERENCIAL";
                   const estadoLabel = !isDiferencial
@@ -331,7 +387,14 @@ export default async function ContratosPage({
                       </td>
                       <td className="px-4 py-1.5"></td>
                       <td className="px-4 py-1.5"></td>
-                      <td className="px-4 py-1.5 font-mono text-xs text-neutral-500">
+                      <td
+                        className="px-4 py-1.5 font-mono text-xs text-neutral-500"
+                        title={
+                          !isAdicional && shortCoffeeYear(lot.icoCoffeeYear)
+                            ? `Año cafetero ${shortCoffeeYear(lot.icoCoffeeYear)}`
+                            : undefined
+                        }
+                      >
                         {isAdicional ? "No aplica" : lot.icoLotNumber || "—"}
                       </td>
                       <td className="px-4 py-1.5">
@@ -352,14 +415,31 @@ export default async function ContratosPage({
                           </Badge>
                         )}
                       </td>
+                      <td className="px-4 py-1.5">
+                        {isAdicional ? (
+                          <span className="text-xs text-neutral-400">—</span>
+                        ) : (
+                          <Badge variant={lot.hasSi ? "green" : "red"} className="text-[10px]">
+                            {lot.hasSi ? "SI" : "Sin SI"}
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-1.5 text-xs text-neutral-500">
+                        {lot.fechaEnvioPuerto || "—"}
+                      </td>
+                      <td className="px-4 py-1.5 text-xs text-neutral-500">{lot.fechaZarpe || "—"}</td>
+                      <td className="px-4 py-1.5 text-xs text-neutral-500">
+                        {lot.fechaCierreDocumental || "—"}
+                      </td>
                     </tr>
                   );
                 })}
               </Fragment>
-            ))}
+              );
+            })}
             {filteredRows.length === 0 && (
               <tr>
-                <td colSpan={13} className="px-4 py-6 text-center text-neutral-400">
+                <td colSpan={17} className="px-4 py-6 text-center text-neutral-400">
                   No hay contratos que coincidan con los filtros.
                 </td>
               </tr>

@@ -23,6 +23,7 @@ type ContractForEdit = {
   contractNumber: string;
   client: string;
   clientFinal: string;
+  clientEmail: string;
   contractDate: string;
   buyerRef: string;
   broker: string;
@@ -68,6 +69,7 @@ export function EditContractForm({
     contractNumber: contract.contractNumber,
     client: contract.client,
     clientFinal: contract.clientFinal,
+    clientEmail: contract.clientEmail,
     contractDate: contract.contractDate,
     buyerRef: contract.buyerRef,
     broker: contract.broker,
@@ -249,6 +251,16 @@ export function EditContractForm({
                 value={form.clientFinal}
                 onChange={(v) => update("clientFinal", v)}
                 placeholder="Sin cliente final"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Correo del cliente (opcional)</Label>
+              <Input
+                type="email"
+                value={form.clientEmail}
+                onChange={(e) => update("clientEmail", e.target.value)}
+                placeholder="para enviar documentos y contratos firmados"
               />
             </div>
 
@@ -594,12 +606,33 @@ export function EditContractForm({
                   Ver PDF actual
                 </a>
               )}
-              <input
-                type="file"
-                accept="application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="text-sm"
-              />
+              <div className="flex items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => document.getElementById("contract-pdf-input")?.click()}
+                >
+                  {file ? "Cambiar archivo" : "Subir nueva versión"}
+                </Button>
+                <span className="text-sm text-neutral-500">
+                  {file ? file.name : "Ningún archivo seleccionado"}
+                </span>
+                <input
+                  id="contract-pdf-input"
+                  type="file"
+                  accept="application/pdf"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  className="hidden"
+                />
+              </div>
+              <p className="text-xs text-neutral-400">
+                Para gestionar el estado de firma y enviar el documento al cliente, usa el{" "}
+                <a href="/contratos/documentos" className="text-blue-600 hover:underline">
+                  repositorio de documentos
+                </a>
+                .
+              </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
