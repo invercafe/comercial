@@ -359,7 +359,7 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
             !allSelected && selectableLotIds.some((id) => selected.has(id));
           if (isVoided) {
             return (
-              <Card key={contract.id}>
+              <Card key={contract.id} id={`pss-contract-${contract.id}`}>
                 <CardContent className="flex items-center gap-2 py-4 text-sm">
                   <Link
                     href={`/contratos/${contract.id}`}
@@ -375,7 +375,7 @@ export function PssBulkManager({ contracts }: { contracts: PssContract[] }) {
             );
           }
           return (
-          <Card key={contract.id}>
+          <Card key={contract.id} id={`pss-contract-${contract.id}`}>
             <CardHeader>
               <CardTitle>
                 <Link

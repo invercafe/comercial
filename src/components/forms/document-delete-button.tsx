@@ -41,7 +41,7 @@ export function DocumentDeleteButton({
     if (navigateAfterDelete) {
       router.push(
         data.latestDocumentId
-          ? `/contratos/documentos/${data.latestDocumentId}`
+          ? `/documentos/${data.latestDocumentId}`
           : `/contratos/${contractId}`
       );
       router.refresh();

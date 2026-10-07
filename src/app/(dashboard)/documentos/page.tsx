@@ -1,8 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { isMailerConfigured } from "@/lib/mailer";
-import { DocumentsRepositoryManager } from "@/components/forms/documents-repository-manager";
+import { DocumentsFolderBrowser } from "@/components/forms/documents-folder-browser";
 
-export default async function DocumentosPage() {
+export default async function DocumentosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | undefined }>;
+}) {
+  const params = await searchParams;
   const contracts = await prisma.contract.findMany({
     include: {
       documents: {
@@ -14,8 +19,9 @@ export default async function DocumentosPage() {
   });
 
   return (
-    <DocumentsRepositoryManager
+    <DocumentsFolderBrowser
       mailerConfigured={isMailerConfigured()}
+      initialContractId={params.contract ?? null}
       contracts={contracts.map((contract) => ({
         id: contract.id,
         contractNumber: contract.contractNumber,

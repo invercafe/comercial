@@ -12,11 +12,14 @@ export type SignaturePosition = "bottom-right" | "bottom-left" | "bottom-center"
 export type SignaturePlacement =
   | { type: "preset"; position: SignaturePosition; pageNumber?: number }
   | { type: "anchor"; anchorText: string; pageNumber?: number; fallback: SignaturePosition }
-  | { type: "manual"; x: number; y: number; pageNumber: number };
+  // Uno o dos puntos señalados a mano — un documento a veces necesita la
+  // firma en dos lugares (ej. dos bloques de firma en el mismo contrato), y
+  // ambos se estampan en una sola pasada sobre el mismo PDF.
+  | { type: "manual"; points: { x: number; y: number; pageNumber: number }[] };
 
 export type StampResult = {
   bytes: Uint8Array;
-  pageIndex: number;
+  pageIndexes: number[];
   placementUsed: "anchor" | "manual" | "preset";
   anchorFound?: boolean;
 };
@@ -62,17 +65,17 @@ export async function stampSignatureOnPdf({
   const scale = clampedWidth / sigImage.width;
   const sigHeight = sigImage.height * scale;
 
-  let pageIndex: number;
-  let x: number;
-  let y: number;
   let placementUsed: StampResult["placementUsed"];
   let anchorFound: boolean | undefined;
+  let stamps: { pageIndex: number; x: number; y: number }[];
 
   if (placement.type === "manual") {
-    pageIndex = Math.min(Math.max(placement.pageNumber - 1, 0), pages.length - 1);
-    // El click marca el centro deseado de la firma.
-    x = placement.x - clampedWidth / 2;
-    y = placement.y - sigHeight / 2;
+    // El click marca el centro deseado de la firma en cada punto.
+    stamps = placement.points.map((p) => ({
+      pageIndex: Math.min(Math.max(p.pageNumber - 1, 0), pages.length - 1),
+      x: p.x - clampedWidth / 2,
+      y: p.y - sigHeight / 2,
+    }));
     placementUsed = "manual";
   } else if (placement.type === "anchor") {
     const match = await findAnchorText(sourcePdfAbsPath, placement.anchorText, {
@@ -80,32 +83,35 @@ export async function stampSignatureOnPdf({
     });
     anchorFound = match.found;
     if (match.found) {
-      pageIndex = match.pageIndex;
-      x = match.x;
-      y = match.y + ANCHOR_GAP;
       placementUsed = "anchor";
+      stamps = [{ pageIndex: match.pageIndex, x: match.x, y: match.y + ANCHOR_GAP }];
     } else {
-      pageIndex = placement.pageNumber ? placement.pageNumber - 1 : pages.length - 1;
-      ({ x, y } = presetPosition(pages[pageIndex], placement.fallback, clampedWidth, sigHeight));
+      const pageIndex = placement.pageNumber ? placement.pageNumber - 1 : pages.length - 1;
+      const { x, y } = presetPosition(pages[pageIndex], placement.fallback, clampedWidth, sigHeight);
       placementUsed = "preset";
+      stamps = [{ pageIndex, x, y }];
     }
   } else {
-    pageIndex = placement.pageNumber ? placement.pageNumber - 1 : pages.length - 1;
-    ({ x, y } = presetPosition(pages[pageIndex], placement.position, clampedWidth, sigHeight));
+    const pageIndex = placement.pageNumber ? placement.pageNumber - 1 : pages.length - 1;
+    const { x, y } = presetPosition(pages[pageIndex], placement.position, clampedWidth, sigHeight);
     placementUsed = "preset";
+    stamps = [{ pageIndex, x, y }];
   }
 
-  pageIndex = Math.min(Math.max(pageIndex, 0), pages.length - 1);
-  const page = pages[pageIndex];
-  const { width: pageWidth, height: pageHeight } = page.getSize();
-  // Nunca dejar que la firma quede fuera de la hoja, sin importar de dónde
-  // vino la posición (ancla, click manual o preset).
-  x = Math.min(Math.max(x, 0), Math.max(pageWidth - clampedWidth, 0));
-  y = Math.min(Math.max(y, 0), Math.max(pageHeight - sigHeight, 0));
+  const pageIndexes: number[] = [];
+  for (const stamp of stamps) {
+    const pageIndex = Math.min(Math.max(stamp.pageIndex, 0), pages.length - 1);
+    const page = pages[pageIndex];
+    const { width: pageWidth, height: pageHeight } = page.getSize();
+    // Nunca dejar que la firma quede fuera de la hoja, sin importar de dónde
+    // vino la posición (ancla, click manual o preset).
+    const x = Math.min(Math.max(stamp.x, 0), Math.max(pageWidth - clampedWidth, 0));
+    const y = Math.min(Math.max(stamp.y, 0), Math.max(pageHeight - sigHeight, 0));
+    page.drawImage(sigImage, { x, y, width: clampedWidth, height: sigHeight });
+    pageIndexes.push(pageIndex);
+  }
 
-  page.drawImage(sigImage, { x, y, width: clampedWidth, height: sigHeight });
-
-  return { bytes: await pdfDoc.save(), pageIndex, placementUsed, anchorFound };
+  return { bytes: await pdfDoc.save(), pageIndexes, placementUsed, anchorFound };
 }
 
 function presetPosition(

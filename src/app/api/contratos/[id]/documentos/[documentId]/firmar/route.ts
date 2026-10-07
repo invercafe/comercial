@@ -11,14 +11,21 @@ import { deriveSignatureStatus } from "@/lib/signature-status";
 import { stampSignatureOnPdf, publicPathToAbs, type SignaturePlacement } from "@/lib/pdf-stamp";
 import { CONTRACT_VOIDED_ERROR, isContractVoided } from "@/lib/contract-guard";
 
+const manualPointSchema = z.object({
+  pageNumber: z.coerce.number().int().positive(),
+  x: z.coerce.number(),
+  y: z.coerce.number(),
+});
+
 const firmarSchema = z
   .object({
     mode: z.enum(["auto", "manual", "preset"]).default("auto"),
     anchorText: z.string().optional(),
     position: z.enum(["bottom-right", "bottom-left", "bottom-center", "top-right"]).optional(),
     pageNumber: z.coerce.number().int().positive().optional(),
-    x: z.coerce.number().optional(),
-    y: z.coerce.number().optional(),
+    // Uno o dos puntos señalados a mano — un documento a veces necesita la
+    // firma en dos lugares distintos.
+    points: z.array(manualPointSchema).min(1).max(2).optional(),
     width: z.coerce.number().positive().optional(),
     notes: z.string().optional(),
   })
@@ -26,9 +33,9 @@ const firmarSchema = z
     message: "Falta el texto ancla",
     path: ["anchorText"],
   })
-  .refine((d) => d.mode !== "manual" || (d.x !== undefined && d.y !== undefined && !!d.pageNumber), {
-    message: "Falta la posición señalada en la página",
-    path: ["x"],
+  .refine((d) => d.mode !== "manual" || (d.points && d.points.length > 0), {
+    message: "Falta al menos un punto señalado en la página",
+    path: ["points"],
   });
 
 export async function POST(
@@ -69,7 +76,7 @@ export async function POST(
   const data = parsed.data;
   const placement: SignaturePlacement =
     data.mode === "manual"
-      ? { type: "manual", x: data.x!, y: data.y!, pageNumber: data.pageNumber! }
+      ? { type: "manual", points: data.points! }
       : data.mode === "auto"
         ? {
             type: "anchor",
@@ -110,7 +117,9 @@ export async function POST(
     result.placementUsed === "anchor"
       ? `ubicada junto al texto "${data.anchorText}"`
       : result.placementUsed === "manual"
-        ? "ubicada donde se señaló manualmente"
+        ? data.points!.length > 1
+          ? `ubicada en los ${data.points!.length} puntos señalados manualmente`
+          : "ubicada donde se señaló manualmente"
         : data.mode === "auto"
           ? `no se encontró el texto "${data.anchorText}"; se usó una posición por defecto`
           : "ubicada en una posición fija";
@@ -142,7 +151,7 @@ export async function POST(
 
   await notifyInternalTeam(
     `Contrato contrafirmado: ${document.contract.contractNumber}`,
-    `${user.name} contrafirmó el documento del contrato ${document.contract.contractNumber} (${placementNote}). Revisar en /contratos/documentos`
+    `${user.name} contrafirmó el documento del contrato ${document.contract.contractNumber} (${placementNote}). Revisar en /documentos`
   );
 
   return NextResponse.json(

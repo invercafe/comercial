@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { PdfClickToPlace } from "@/components/forms/pdf-click-to-place";
+import { PdfClickToPlace, type PickedPoint } from "@/components/forms/pdf-click-to-place";
 
 const POSITIONS = [
   { value: "bottom-right", label: "Abajo a la derecha" },
@@ -28,26 +28,21 @@ export function SignDocumentPanel({
   documentFileUrl: string;
   signatureImageUrl: string | null;
 }) {
+  const router = useRouter();
   const [signatureUrl, setSignatureUrl] = useState(signatureImageUrl);
   const [uploadingSignature, setUploadingSignature] = useState(false);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("auto");
   const [anchorText, setAnchorText] = useState("Firma de Invercafe Cerritos");
   const [position, setPosition] = useState("bottom-right");
-  const [manualPoint, setManualPoint] = useState<{ pageNumber: number; x: number; y: number } | null>(
-    null
-  );
+  const [manualPoints, setManualPoints] = useState<PickedPoint[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [draftPoint, setDraftPoint] = useState<{ pageNumber: number; x: number; y: number } | null>(
-    null
-  );
+  const [draftPoints, setDraftPoints] = useState<PickedPoint[]>([]);
   const [width, setWidth] = useState("160");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ documentId: string; anchorFound: boolean | null } | null>(
-    null
-  );
+  const [redirecting, setRedirecting] = useState(false);
 
   async function handleSignatureFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -69,7 +64,7 @@ export function SignDocumentPanel({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (mode === "manual" && !manualPoint) {
+    if (mode === "manual" && manualPoints.length === 0) {
       setError("Haz click en el documento para señalar dónde va la firma");
       return;
     }
@@ -80,14 +75,7 @@ export function SignDocumentPanel({
       mode === "auto"
         ? { mode, anchorText, position, width: width || undefined, notes: notes || undefined }
         : mode === "manual"
-          ? {
-              mode,
-              pageNumber: manualPoint!.pageNumber,
-              x: manualPoint!.x,
-              y: manualPoint!.y,
-              width: width || undefined,
-              notes: notes || undefined,
-            }
+          ? { mode, points: manualPoints, width: width || undefined, notes: notes || undefined }
           : { mode, position, width: width || undefined, notes: notes || undefined };
 
     const res = await fetch(`/api/contratos/${contractId}/documentos/${documentId}/firmar`, {
@@ -97,21 +85,19 @@ export function SignDocumentPanel({
     });
 
     const data = await res.json().catch(() => null);
-    setLoading(false);
 
     if (!res.ok) {
+      setLoading(false);
       setError(typeof data?.error === "string" ? data.error : "No se pudo firmar el documento");
       return;
     }
 
-    setResult({ documentId: data.documentId, anchorFound: data.anchorFound });
+    // La vista previa del documento vive en la página del contrato — se
+    // navega ahí para que se muestre de una vez el PDF ya firmado, en vez
+    // de dejar al usuario en el documento viejo con solo un link.
     setOpen(false);
-  }
-
-  function reset() {
-    setResult(null);
-    setOpen(true);
-    setManualPoint(null);
+    setRedirecting(true);
+    router.push(`/documentos/${data.documentId}`);
   }
 
   return (
@@ -145,29 +131,13 @@ export function SignDocumentPanel({
         </p>
       )}
 
-      {result && (
-        <div className="flex flex-col gap-1.5 rounded-md border border-green-300 bg-green-50 p-3 text-xs text-green-800">
-          <span>
-            Firma agregada
-            {result.anchorFound === true && " — se encontró el texto ancla y se ubicó junto a él."}
-            {result.anchorFound === false &&
-              " — no se encontró el texto ancla, se usó una posición por defecto. Revisa el resultado."}
-          </span>
-          <div className="flex gap-3">
-            <Link
-              href={`/contratos/documentos/${result.documentId}`}
-              className="font-medium text-blue-700 hover:underline"
-            >
-              Ver documento firmado →
-            </Link>
-            <button type="button" className="text-neutral-600 hover:underline" onClick={reset}>
-              Firmar de nuevo
-            </button>
-          </div>
+      {redirecting && (
+        <div className="flex items-center gap-2 rounded-md border border-green-300 bg-green-50 p-3 text-xs text-green-800">
+          Firma agregada — cargando el documento firmado...
         </div>
       )}
 
-      {signatureUrl && !open && !result && (
+      {signatureUrl && !open && !redirecting && (
         <Button type="button" size="sm" onClick={() => setOpen(true)}>
           Firmar este documento
         </Button>
@@ -235,16 +205,16 @@ export function SignDocumentPanel({
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  setDraftPoint(manualPoint);
+                  setDraftPoints(manualPoints);
                   setPickerOpen(true);
                 }}
               >
-                {manualPoint ? "Cambiar punto señalado" : "Abrir documento para señalar"}
+                {manualPoints.length > 0 ? "Cambiar puntos señalados" : "Abrir documento para señalar"}
               </Button>
               <span className="text-xs text-neutral-500">
-                {manualPoint
-                  ? `Punto seleccionado en la página ${manualPoint.pageNumber}.`
-                  : "Todavía no has señalado dónde va la firma."}
+                {manualPoints.length === 0
+                  ? "Todavía no has señalado dónde va la firma. Puedes marcar hasta 2 puntos si el documento necesita firma en dos lugares."
+                  : `${manualPoints.length} punto${manualPoints.length === 1 ? "" : "s"} señalado${manualPoints.length === 1 ? "" : "s"} (página${manualPoints.length === 1 ? "" : "s"} ${manualPoints.map((p) => p.pageNumber).join(", ")}).`}
               </span>
             </div>
           )}
@@ -286,7 +256,7 @@ export function SignDocumentPanel({
         </form>
       )}
 
-      {error && !open && !result && <p className="text-xs text-red-600">{error}</p>}
+      {error && !open && !redirecting && <p className="text-xs text-red-600">{error}</p>}
 
       {pickerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
@@ -306,7 +276,8 @@ export function SignDocumentPanel({
             <PdfClickToPlace
               pdfUrl={documentFileUrl}
               signatureUrl={signatureUrl}
-              onPick={setDraftPoint}
+              initialPoints={draftPoints}
+              onChange={setDraftPoints}
             />
             <div className="flex justify-end gap-2">
               <Button type="button" size="sm" variant="outline" onClick={() => setPickerOpen(false)}>
@@ -315,13 +286,13 @@ export function SignDocumentPanel({
               <Button
                 type="button"
                 size="sm"
-                disabled={!draftPoint}
+                disabled={draftPoints.length === 0}
                 onClick={() => {
-                  setManualPoint(draftPoint);
+                  setManualPoints(draftPoints);
                   setPickerOpen(false);
                 }}
               >
-                Usar este punto
+                Usar {draftPoints.length === 1 ? "este punto" : `estos ${draftPoints.length} puntos`}
               </Button>
             </div>
           </div>

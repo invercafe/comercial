@@ -78,7 +78,7 @@ export async function POST(
 
   await notifyInternalTeam(
     `Documento subido: ${contract.contractNumber}`,
-    `Se subió un documento (${data.kind}) al contrato ${contract.contractNumber}. Revisar en /contratos/documentos`
+    `Se subió un documento (${data.kind}) al contrato ${contract.contractNumber}. Revisar en /documentos`
   );
 
   return NextResponse.json({ ok: true }, { status: 201 });

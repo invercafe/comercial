@@ -45,7 +45,7 @@ export default async function DocumentoViewerPage({
       <div className="flex items-center justify-between">
         <div>
           <p className="text-xs text-neutral-500">
-            <Link href="/contratos/documentos" className="hover:underline">
+            <Link href="/documentos" className="hover:underline">
               Documentos
             </Link>
             {" / "}
@@ -176,7 +176,7 @@ export default async function DocumentoViewerPage({
                 {contract.documents.map((doc) => (
                   <li key={doc.id}>
                     <Link
-                      href={`/contratos/documentos/${doc.id}`}
+                      href={`/documentos/${doc.id}`}
                       className={
                         doc.id === document.id
                           ? "font-medium text-neutral-900"

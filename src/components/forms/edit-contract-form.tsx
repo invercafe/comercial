@@ -628,7 +628,7 @@ export function EditContractForm({
               </div>
               <p className="text-xs text-neutral-400">
                 Para gestionar el estado de firma y enviar el documento al cliente, usa el{" "}
-                <a href="/contratos/documentos" className="text-blue-600 hover:underline">
+                <a href="/documentos" className="text-blue-600 hover:underline">
                   repositorio de documentos
                 </a>
                 .

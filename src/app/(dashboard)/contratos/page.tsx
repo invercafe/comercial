@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import Link from "next/link";
+import { Folder } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import {
   calculateContractTotals,
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { ExportCsvButton } from "@/components/forms/export-csv-button";
+import { IcoLotNumberAssigner } from "@/components/forms/ico-lot-number-assigner";
 import { cn } from "@/lib/utils";
 
 const pssVariant: Record<string, "gray" | "yellow" | "green" | "red"> = {
@@ -217,26 +219,26 @@ export default async function ContratosPage({
       </form>
 
       <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
-        <table className="w-full text-sm">
+        <table className="w-full text-xs">
           <thead className="bg-neutral-50 text-left text-neutral-500">
             <tr>
-              <th className="px-4 py-2 font-medium">Fecha</th>
-              <th className="px-4 py-2 font-medium">Contrato</th>
-              <th className="px-4 py-2 font-medium">Cliente</th>
-              <th className="px-4 py-2 font-medium">Estado</th>
-              <th className="px-4 py-2 font-medium">Precio</th>
-              <th className="px-4 py-2 font-medium">Pos Fix</th>
-              <th className="px-4 py-2 font-medium">Calidad</th>
-              <th className="px-4 py-2 font-medium">Unidades × kg/u</th>
-              <th className="px-4 py-2 font-medium">Total sacos 70kg</th>
-              <th className="px-4 py-2 font-medium">Mes embarque</th>
-              <th className="px-4 py-2 font-medium">Nº ICO</th>
-              <th className="px-4 py-2 font-medium">PSS</th>
-              <th className="px-4 py-2 font-medium">FWD</th>
-              <th className="px-4 py-2 font-medium">SI</th>
-              <th className="px-4 py-2 font-medium">Fecha envío a puerto</th>
-              <th className="px-4 py-2 font-medium">Fecha zarpe</th>
-              <th className="px-4 py-2 font-medium">Fecha cierre documental</th>
+              <th className="px-2 py-1.5 font-medium">Fecha</th>
+              <th className="px-2 py-1.5 font-medium">Contrato</th>
+              <th className="px-2 py-1.5 font-medium">Cliente</th>
+              <th className="px-2 py-1.5 font-medium">Estado</th>
+              <th className="px-2 py-1.5 font-medium">Precio</th>
+              <th className="px-2 py-1.5 font-medium">Pos Fix</th>
+              <th className="px-2 py-1.5 font-medium">Calidad</th>
+              <th className="px-2 py-1.5 font-medium">Unidades × kg/u</th>
+              <th className="px-2 py-1.5 font-medium">Total sacos 70kg</th>
+              <th className="px-2 py-1.5 font-medium">Mes embarque</th>
+              <th className="px-2 py-1.5 font-medium">Nº ICO</th>
+              <th className="px-2 py-1.5 font-medium">PSS</th>
+              <th className="px-2 py-1.5 font-medium">FWD</th>
+              <th className="px-2 py-1.5 font-medium">SI</th>
+              <th className="px-2 py-1.5 font-medium">Fecha envío a puerto</th>
+              <th className="px-2 py-1.5 font-medium">Fecha zarpe</th>
+              <th className="px-2 py-1.5 font-medium">Fecha cierre documental</th>
             </tr>
           </thead>
           <tbody>
@@ -245,16 +247,27 @@ export default async function ContratosPage({
               return (
               <Fragment key={r.id}>
                 <tr className="border-t border-neutral-100 hover:bg-neutral-50">
-                  <td className="px-4 py-2 text-neutral-600">{isVoided ? "—" : r.contractDate}</td>
-                  <td className="px-4 py-2">
-                    <Link
-                      href={`/contratos/${r.id}`}
-                      className="text-blue-600 hover:underline"
-                    >
-                      {r.contractNumber}
-                    </Link>
+                  <td className="px-2 py-1.5 text-neutral-600">{isVoided ? "—" : r.contractDate}</td>
+                  <td className="px-2 py-1.5">
+                    <span className="inline-flex items-center gap-1">
+                      <Link
+                        href={`/contratos/${r.id}`}
+                        className="text-blue-600 hover:underline"
+                      >
+                        {r.contractNumber}
+                      </Link>
+                      {!isVoided && (
+                        <Link
+                          href={`/documentos?contract=${r.id}`}
+                          title="Ver documentos de este contrato"
+                          className="text-neutral-300 hover:text-amber-500"
+                        >
+                          <Folder className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </Link>
+                      )}
+                    </span>
                   </td>
-                  <td className="px-4 py-2 text-neutral-900">
+                  <td className="px-2 py-1.5 text-neutral-900">
                     {r.client}
                     {r.clientFinal && !isVoided && (
                       <span className="block text-xs font-normal text-neutral-400">
@@ -262,54 +275,56 @@ export default async function ContratosPage({
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-2 py-1.5">
                     <Badge variant={displayContractStatus(r.status).variant}>
                       {displayContractStatus(r.status).label}
                     </Badge>
                   </td>
                   {isVoided ? (
                     <>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
                     </>
                   ) : (
                     <>
-                      <td className="px-4 py-2 text-neutral-600">
+                      <td className="px-2 py-1.5 text-neutral-600">
                         {r.priceType === "FIJO"
                           ? `${r.price.toFixed(2)} cents/lb (fijo)`
                           : `${formatDiferencial(r.price)} cents/lb (dif.)`}
                       </td>
-                      <td className="px-4 py-2 font-mono text-xs text-neutral-500">
+                      <td className="px-2 py-1.5 font-mono text-xs text-neutral-500">
                         {r.priceType === "DIFERENCIAL" ? r.futurePosition || "—" : "—"}
                       </td>
-                      <td className="px-4 py-2 text-neutral-600">{r.quality || "—"}</td>
-                      <td className="px-4 py-2 text-neutral-600">
+                      <td className="px-2 py-1.5 text-neutral-600">{r.quality || "—"}</td>
+                      <td className="px-2 py-1.5 text-neutral-600">
                         {r.quantity} × {r.kgPerUnit} kg
                       </td>
-                      <td className="px-4 py-2 text-neutral-600">{r.equiBags70kg.toFixed(1)}</td>
-                      <td className="px-4 py-2 text-neutral-600">{r.shippingMonth || "—"}</td>
-                      <td className="px-4 py-2 text-neutral-600">—</td>
-                      <td className="px-4 py-2">
-                        <Badge variant={pssVariant[r.pssStatus.tone]}>{r.pssStatus.label}</Badge>
+                      <td className="px-2 py-1.5 text-neutral-600">{r.equiBags70kg.toFixed(1)}</td>
+                      <td className="px-2 py-1.5 text-neutral-600">{r.shippingMonth || "—"}</td>
+                      <td className="px-2 py-1.5 text-neutral-600">—</td>
+                      <td className="px-2 py-1.5">
+                        <Link href={`/pss#pss-contract-${r.id}`} title="Gestionar PSS de este contrato">
+                          <Badge variant={pssVariant[r.pssStatus.tone]}>{r.pssStatus.label}</Badge>
+                        </Link>
                       </td>
-                      <td className="px-4 py-2"></td>
-                      <td className="px-4 py-2">
+                      <td className="px-2 py-1.5"></td>
+                      <td className="px-2 py-1.5">
                         <Badge variant={pssVariant[r.siStatus.tone]}>{r.siStatus.label}</Badge>
                       </td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
-                      <td className="px-4 py-2 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
+                      <td className="px-2 py-1.5 text-neutral-400">—</td>
                     </>
                   )}
                 </tr>
@@ -346,10 +361,10 @@ export default async function ContratosPage({
 
                   return (
                     <tr key={lot.id} className={cn("border-t border-neutral-50", rowToneClass)}>
-                      <td className="px-4 py-1.5"></td>
+                      <td className="px-2 py-1"></td>
                       <td
                         className={cn(
-                          "px-4 py-1.5 pl-8 text-xs",
+                          "px-2 py-1 pl-8 text-xs",
                           labelToneClass,
                           isAdicional && "italic"
                         )}
@@ -358,7 +373,7 @@ export default async function ContratosPage({
                         ↳ Lot #{lot.lotNumber}
                         {isAdicional ? " (Adicional)" : ""} — {estadoLabel}
                       </td>
-                      <td className="px-4 py-1.5">
+                      <td className="px-2 py-1">
                         <Link
                           href={`/contratos/${r.id}`}
                           className={cn(
@@ -373,40 +388,48 @@ export default async function ContratosPage({
                           {!isDiferencial || lot.fixation ? "Ver →" : "Fijar →"}
                         </Link>
                       </td>
-                      <td className="px-4 py-1.5"></td>
-                      <td className="px-4 py-1.5 font-mono text-xs text-neutral-500">
+                      <td className="px-2 py-1"></td>
+                      <td className="px-2 py-1 font-mono text-xs text-neutral-500">
                         {isDiferencial ? r.futurePosition || "—" : "—"}
                       </td>
-                      <td className="px-4 py-1.5"></td>
-                      <td className="px-4 py-1.5 text-xs text-neutral-500">
+                      <td className="px-2 py-1"></td>
+                      <td className="px-2 py-1 text-xs text-neutral-500">
                         {isAdicional
                           ? "—"
                           : lot.unidades
                             ? `${lot.unidades} × ${r.kgPerUnit} kg`
                             : "—"}
                       </td>
-                      <td className="px-4 py-1.5"></td>
-                      <td className="px-4 py-1.5"></td>
-                      <td
-                        className="px-4 py-1.5 font-mono text-xs text-neutral-500"
-                        title={
-                          !isAdicional && shortCoffeeYear(lot.icoCoffeeYear)
-                            ? `Año cafetero ${shortCoffeeYear(lot.icoCoffeeYear)}`
-                            : undefined
-                        }
-                      >
-                        {isAdicional ? "No aplica" : lot.icoLotNumber || "—"}
+                      <td className="px-2 py-1"></td>
+                      <td className="px-2 py-1"></td>
+                      <td className="px-2 py-1">
+                        {isAdicional ? (
+                          <span className="text-xs text-neutral-400">No aplica</span>
+                        ) : (
+                          <IcoLotNumberAssigner
+                            contractId={r.id}
+                            lotId={lot.id}
+                            icoLotNumber={lot.icoLotNumber}
+                            icoCoffeeYear={lot.icoCoffeeYear}
+                            compact
+                          />
+                        )}
                       </td>
-                      <td className="px-4 py-1.5">
+                      <td className="px-2 py-1">
                         {isAdicional ? (
                           <span className="text-xs text-neutral-400">—</span>
                         ) : (
-                          <Badge variant={pssVariant[lot.pssStatus.tone]} className="text-[10px]">
-                            {lot.pssStatus.label}
-                          </Badge>
+                          <Link
+                            href={`/pss#pss-contract-${r.id}`}
+                            title="Gestionar PSS de este contrato"
+                          >
+                            <Badge variant={pssVariant[lot.pssStatus.tone]} className="text-[10px]">
+                              {lot.pssStatus.label}
+                            </Badge>
+                          </Link>
                         )}
                       </td>
-                      <td className="px-4 py-1.5">
+                      <td className="px-2 py-1">
                         {isAdicional ? (
                           <span className="text-xs text-neutral-400">—</span>
                         ) : (
@@ -415,7 +438,7 @@ export default async function ContratosPage({
                           </Badge>
                         )}
                       </td>
-                      <td className="px-4 py-1.5">
+                      <td className="px-2 py-1">
                         {isAdicional ? (
                           <span className="text-xs text-neutral-400">—</span>
                         ) : (
@@ -424,11 +447,11 @@ export default async function ContratosPage({
                           </Badge>
                         )}
                       </td>
-                      <td className="px-4 py-1.5 text-xs text-neutral-500">
+                      <td className="px-2 py-1 text-xs text-neutral-500">
                         {lot.fechaEnvioPuerto || "—"}
                       </td>
-                      <td className="px-4 py-1.5 text-xs text-neutral-500">{lot.fechaZarpe || "—"}</td>
-                      <td className="px-4 py-1.5 text-xs text-neutral-500">
+                      <td className="px-2 py-1 text-xs text-neutral-500">{lot.fechaZarpe || "—"}</td>
+                      <td className="px-2 py-1 text-xs text-neutral-500">
                         {lot.fechaCierreDocumental || "—"}
                       </td>
                     </tr>

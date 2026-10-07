@@ -261,7 +261,7 @@ export default async function ContratoDetailPage({
                 </span>
               ) : (
                 <Link
-                  href="/contratos/documentos"
+                  href={`/documentos?contract=${contract.id}`}
                   className="text-xs text-blue-600 hover:underline"
                 >
                   Gestionar en Documentos →

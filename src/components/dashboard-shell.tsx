@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   FileText,
+  Folder,
   Package,
   Factory,
   Ship,
@@ -21,6 +22,7 @@ import { LogoutButton } from "@/components/logout-button";
 import { cn } from "@/lib/utils";
 
 const MID_ITEMS = [
+  { href: "/documentos", label: "Documentos", icon: Folder },
   { href: "/sourcing", label: "Sourcing", icon: Package },
   { href: "/industrial", label: "Industrial", icon: Factory },
 ];
@@ -39,10 +41,7 @@ const SUBMENUS = {
     icon: FileText,
     routes: ["/contratos"],
     defaultHref: "/contratos",
-    links: [
-      { href: "/contratos", label: "Contratos" },
-      { href: "/contratos/documentos", label: "Documentos" },
-    ],
+    links: [{ href: "/contratos", label: "Contratos" }],
   },
   export: {
     label: "Export",
@@ -134,7 +133,8 @@ export function DashboardShell({
             title={expanded ? undefined : item.label}
             className={cn(
               "flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-neutral-100 hover:text-neutral-900",
-              pathname === item.href && "bg-neutral-100 text-neutral-900"
+              (pathname === item.href || pathname.startsWith(`${item.href}/`)) &&
+                "bg-neutral-100 text-neutral-900"
             )}
           >
             <NavIcon icon={item.icon} />
@@ -246,7 +246,13 @@ export function DashboardShell({
         )}
 
         <main className="min-w-0 flex-1 px-6 py-6">
-          <div className="mx-auto max-w-5xl">{children}</div>
+          {/* /contratos es una tabla ancha tipo archivo plano — se deja usar
+              todo el ancho de pantalla en vez del límite de max-w-5xl que
+              usan las demás páginas (formularios, detalle de contrato),
+              donde ese límite sigue ayudando a la lectura. */}
+          <div className={pathname === "/contratos" ? "mx-auto w-full" : "mx-auto max-w-5xl"}>
+            {children}
+          </div>
         </main>
       </div>
     </div>
